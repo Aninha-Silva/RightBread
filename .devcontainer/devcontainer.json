@@ -1,16 +1,7 @@
 {
   "name": "paocerto",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
-  "features": {
-    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
-  },
   "forwardPorts": [3000, 5173],
-  "postCreateCommand": "if [ -f package.json ]; then npm install; fi",
-  "mounts": [
-    "source=claude-code-config-${devcontainerId},target=/home/node/.claude,type=volume"
-  ],
-  "containerEnv": {
-    "CLAUDE_CONFIG_DIR": "/home/node/.claude"
-  },
+  "postCreateCommand": "npm install -g @anthropic-ai/claude-code && if [ -f package.json ]; then npm install; fi",
   "remoteUser": "node"
 }
