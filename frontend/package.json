@@ -1,0 +1,10 @@
+{
+  "name": "@paocerto/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node -e \"console.log('frontend: ainda sem código (porta 5173 reservada)')\"",
+    "build": "node -e \"console.log('frontend: ainda sem código para gerar')\""
+  }
+}

@@ -4,3 +4,5 @@ node_modules/
 dist/
 guia-pessoal.md
 saidas.txt
+playwright-report/
+test-results/

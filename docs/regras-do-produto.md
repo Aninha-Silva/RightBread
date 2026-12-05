@@ -378,7 +378,7 @@ Um serviço único: o backend serve o `frontend/dist`. O build roda `npm run bui
 Regras de segredos:
 
 - No Codespaces, os valores ficam em **Codespaces secrets** (Settings → Codespaces → Secrets, com acesso ao repositório) e aparecem como variáveis de ambiente.
-- **Codespaces secrets e Actions secrets são cofres separados.** O CI precisa dos seus próprios **Actions secrets** (`LLM_BASE_URL`, `LLM_FALLBACK_BASE_URL`, `GEMINI_API_KEY` e `GROQ_API_KEY`) para as evals com o provedor real. A plataforma de deploy guarda os dela.
+- **Codespaces secrets e Actions secrets são cofres separados.** O CI precisa dos seus próprios valores para as evals com o provedor real: **Actions variables** (`LLM_BASE_URL` e `LLM_FALLBACK_BASE_URL`, que são URLs e não segredos) e **Actions secrets** (`GEMINI_API_KEY` e `GROQ_API_KEY`). A plataforma de deploy guarda os dela.
 - `.env` fica no `.gitignore`; o repositório tem um `.env.example` só com placeholders.
 - Nenhum valor real aparece em arquivo versionado, log, issue ou PR.
 
@@ -499,10 +499,11 @@ projeto/
 
 ## 11. Harness e CI
 
-- **Husky:** `pre-commit` roda `npm run lint && npm run typecheck`; `commit-msg` roda `commitlint --edit` com `@commitlint/config-conventional`. O CI repete a checagem do commitlint nos commits do PR para pegar `--no-verify`.
+- **Husky:** `pre-commit` roda `npm run lint && npm run typecheck`; `commit-msg` roda `commitlint --edit` com `@commitlint/config-conventional`. O CI repete a checagem do commitlint nos commits do PR para pegar `--no-verify`. O commitlint roda **só em pull request**, não em push na `main`: a `main` protegida não recebe push direto, então todo commit chega por PR, que já valida todos os commits; as mensagens de merge do GitHub são ignoradas pelo commitlint por padrão.
 - **CI** (`.github/workflows/ci.yml`, em todo PR e em push na `main`): jobs `quality` (lint, type check, commitlint), `test`, `e2e`, `evals` e `security` (`gitleaks` e `npm audit --audit-level=high`). Os jobs com banco usam um Postgres 16 como container de serviço.
 - **Agente de revisão:** CodeRabbit, instalado como GitHub App no repositório público, configurado em `.coderabbit.yaml` para exigir: critério C# citado, teste para o código novo e nenhum segredo. Alternativa: Claude Code Action.
 - **Main protegida:** regra para a `main` exigindo PR e os checks `quality`, `test`, `e2e`, `evals` e `security` verdes, valendo também para administradores. Sem exigência de aprovação de revisor, porque o projeto é solo e ninguém aprova o próprio PR. Não há push direto.
+- **Credencial do Postgres no CI:** a `TEST_DATABASE_URL` do `ci.yml` (`postgres://postgres:postgres@localhost:5432/paocerto_test`) é a credencial do container Postgres efêmero do job, não um segredo; fica uma única vez em um bloco `env:` no topo do workflow, e o `.coderabbit.yaml` tem uma exceção explícita só para essa string. Qualquer outra string de conexão continua proibida em arquivo versionado.
 - **Template de PR** (`.github/pull_request_template.md`): critério C#, o que mudou, como testar, uso da skill e do subagent.
 - **Segredos:** seção 7.6.
 
@@ -546,7 +547,7 @@ jobs:
   # e2e, evals e security repetem checkout + setup-node + npm ci e mudam o último passo:
   #   e2e:      mesmo serviço Postgres; npx playwright install --with-deps chromium && npm run test:e2e   (LLM_PROVIDER=fake)
   #   evals:    mesmo serviço Postgres; npm run evals
-  #             env: LLM_BASE_URL, LLM_FALLBACK_BASE_URL, GEMINI_API_KEY e GROQ_API_KEY vindos de Actions secrets
+  #             env: LLM_BASE_URL e LLM_FALLBACK_BASE_URL vindos de Actions variables (vars.*); GEMINI_API_KEY e GROQ_API_KEY de Actions secrets (secrets.*)
   #                  (LLM_PROVIDER fica no padrão openai-compatible)
   #   security: gitleaks/gitleaks-action@v2 + npm audit --audit-level=high
 ```
