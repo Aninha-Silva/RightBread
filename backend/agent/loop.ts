@@ -91,6 +91,9 @@ export async function executarAgente(entrada: EntradaAgente): Promise<ResultadoA
         // Provedor fora do ar depois dos retries e do reserva: nada foi gravado.
         if (erro instanceof ProvedoresIndisponiveis || erro instanceof ErroProvedor) {
           status = 'provedor_indisponivel';
+          // O resumo registra o último provedor tentado, mesmo quando ele falhou.
+          provedor = erro.provedor ?? provedor;
+          if (erro instanceof ProvedoresIndisponiveis) usouReserva = erro.usouReserva;
           console.error('provedor de LLM indisponível:', erro.message);
           throw new ErroApi('servico_indisponivel', MENSAGEM_PROVEDOR_INDISPONIVEL);
         }

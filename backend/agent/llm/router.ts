@@ -4,7 +4,12 @@ import { ErroProvedor, type DefinicaoTool, type LlmClient, type MensagemChat, ty
 export const ESPERAS_PADRAO_MS = [2000, 4000, 8000];
 
 export class ProvedoresIndisponiveis extends Error {
-  constructor(mensagem: string) {
+  constructor(
+    mensagem: string,
+    // Último provedor tentado e se ele era o reserva: o resumo do log registra isso mesmo quando tudo falha.
+    readonly provedor: string | undefined,
+    readonly usouReserva: boolean,
+  ) {
     super(mensagem);
     this.name = 'ProvedoresIndisponiveis';
   }
@@ -41,7 +46,9 @@ export class RouterLlmClient implements LlmClient {
         return { ...(await this.comRetry(this.principal, mensagens, tools)), usou_reserva: false };
       } catch (erro) {
         if (!(erro instanceof ErroProvedor)) throw erro;
-        if (!this.reserva) throw new ProvedoresIndisponiveis(`Provedor principal indisponível: ${erro.message}`);
+        if (!this.reserva) {
+          throw new ProvedoresIndisponiveis(`Provedor principal indisponível: ${erro.message}`, erro.provedor, false);
+        }
         this.usandoReserva = true;
       }
     }
@@ -50,7 +57,7 @@ export class RouterLlmClient implements LlmClient {
       return { ...(await this.comRetry(this.reserva!, mensagens, tools)), usou_reserva: true };
     } catch (erro) {
       if (!(erro instanceof ErroProvedor)) throw erro;
-      throw new ProvedoresIndisponiveis(`Provedores indisponíveis: ${erro.message}`);
+      throw new ProvedoresIndisponiveis(`Provedores indisponíveis: ${erro.message}`, erro.provedor, true);
     }
   }
 

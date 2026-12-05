@@ -50,7 +50,7 @@ export class OpenAiCompativelClient implements LlmClient {
       if (!resposta.ok) {
         // 429 e 5xx valem nova tentativa; os demais erros (chave inválida, modelo inexistente) não.
         const retentavel = resposta.status === 429 || resposta.status >= 500;
-        throw new ErroProvedor(`${nome} respondeu HTTP ${resposta.status}.`, retentavel, resposta.status);
+        throw new ErroProvedor(`${nome} respondeu HTTP ${resposta.status}.`, retentavel, resposta.status, nome);
       }
       corpo = (await resposta.json()) as CorpoResposta;
     } catch (erro) {
@@ -60,11 +60,13 @@ export class OpenAiCompativelClient implements LlmClient {
       throw new ErroProvedor(
         esgotou ? `${nome}: tempo esgotado (${this.tempoLimiteMs / 1000} s).` : `${nome}: falha de rede ou resposta ilegível.`,
         true,
+        undefined,
+        nome,
       );
     }
 
     const mensagem = corpo.choices?.[0]?.message;
-    if (!mensagem) throw new ErroProvedor(`${nome} respondeu sem mensagem.`, true);
+    if (!mensagem) throw new ErroProvedor(`${nome} respondeu sem mensagem.`, true, undefined, nome);
 
     const resultado: MensagemAssistente = { ...mensagem, role: 'assistant', content: mensagem.content ?? null };
     if (resultado.tool_calls?.length === 0) delete resultado.tool_calls;

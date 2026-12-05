@@ -65,7 +65,10 @@ export class LlmFake implements LlmClient {
 
     const passo = this.roteiro[indice]!;
     const resultado = typeof passo === 'function' ? passo(mensagens) : passo;
-    if (resultado instanceof ErroProvedor) throw resultado;
+    if (resultado instanceof ErroProvedor) {
+      resultado.provedor ??= this.opcoes.provedor ?? 'fake';
+      throw resultado;
+    }
 
     const tokens_in = resultado.tokens_in ?? 100;
     const tokens_out = resultado.tokens_out ?? 20;

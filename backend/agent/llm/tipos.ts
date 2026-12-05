@@ -46,6 +46,8 @@ export class ErroProvedor extends Error {
     mensagem: string,
     readonly retentavel: boolean,
     readonly status?: number,
+    // Nome do provedor que falhou, para o resumo do log dizer quem foi tentado mesmo quando tudo falha.
+    public provedor?: string,
   ) {
     super(mensagem);
     this.name = 'ErroProvedor';

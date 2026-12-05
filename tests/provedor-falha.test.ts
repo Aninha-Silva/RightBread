@@ -200,6 +200,20 @@ describe('C12: cliente openai-compatible', () => {
     expect(erro.message).not.toContain(config.chave);
   });
 
+  test('C12: o erro do cliente real diz qual provedor falhou', async () => {
+    expect(await falhaCom(json({ error: 'x' }, 503))).toMatchObject({ provedor: 'exemplo' });
+    expect(await falhaCom(new TypeError('fetch failed'))).toMatchObject({ provedor: 'exemplo' });
+  });
+
+  test('C12: ProvedoresIndisponiveis traz o último provedor tentado e se era o reserva', async () => {
+    const principal = criarLlmFake([erro503()], { repetirUltimo: true, provedor: 'gemini' });
+    const reserva = criarLlmFake([erro429()], { repetirUltimo: true, provedor: 'groq' });
+    const comReserva = new RouterLlmClient(principal, reserva, { esperar: esperaFalsa().esperar });
+    await expect(comReserva.completar(MENSAGENS, [])).rejects.toMatchObject({ provedor: 'groq', usouReserva: true });
+    const semReserva = new RouterLlmClient(principal, undefined, { esperar: esperaFalsa().esperar });
+    await expect(semReserva.completar(MENSAGENS, [])).rejects.toMatchObject({ provedor: 'gemini', usouReserva: false });
+  });
+
   test('C12: falha de rede é retentável', async () => {
     expect(await falhaCom(new TypeError('fetch failed'))).toMatchObject({ retentavel: true });
   });
@@ -311,8 +325,8 @@ describe('C12: de ponta a ponta em POST /previsao', () => {
 
   test('C12: principal e reserva falham: 503 com a mensagem controlada e nada gravado', async () => {
     await criarHistorico(pool);
-    const principal = criarLlmFake([erro429()], { repetirUltimo: true });
-    const reserva = criarLlmFake([erro503()], { repetirUltimo: true });
+    const principal = criarLlmFake([erro429()], { repetirUltimo: true, provedor: 'gemini' });
+    const reserva = criarLlmFake([erro503()], { repetirUltimo: true, provedor: 'groq' });
     const espera = esperaFalsa();
     const registro = criarRegistroEmMemoria();
     const app = appComLlm(pool, () => new RouterLlmClient(principal, reserva, { esperar: espera.esperar }), registro);
@@ -323,7 +337,8 @@ describe('C12: de ponta a ponta em POST /previsao', () => {
     expect(resposta.body).toEqual({ erro: { codigo: 'servico_indisponivel', mensagem: MENSAGEM_PROVEDOR_INDISPONIVEL } });
     expect(MENSAGEM_PROVEDOR_INDISPONIVEL).toBe('O serviço de previsão está indisponível no momento. Tente novamente em alguns minutos.');
     expect(espera.esperas).toEqual([2000, 4000, 8000, 2000, 4000, 8000]);
-    expect(registro.resumos[0]).toMatchObject({ status: 'provedor_indisponivel', iteracoes: 1 });
+    // O resumo diz que o reserva foi tentado, mesmo com a execução terminando em erro.
+    expect(registro.resumos[0]).toMatchObject({ status: 'provedor_indisponivel', iteracoes: 1, provedor: 'groq', usou_reserva: true });
     expect(await contarPrevisoes(pool)).toEqual({ previsoes: 0, itens: 0 });
   });
 
@@ -346,9 +361,11 @@ describe('C12: de ponta a ponta em POST /previsao', () => {
 
   test('C12: sem reserva configurado, o principal esgotado também dá 503 controlado', async () => {
     await criarHistorico(pool);
-    const principal = criarLlmFake([new ErroProvedor('tempo esgotado', true)], { repetirUltimo: true });
-    const app = appComLlm(pool, () => new RouterLlmClient(principal, undefined, { esperar: esperaFalsa().esperar }));
+    const principal = criarLlmFake([new ErroProvedor('tempo esgotado', true)], { repetirUltimo: true, provedor: 'gemini' });
+    const registro = criarRegistroEmMemoria();
+    const app = appComLlm(pool, () => new RouterLlmClient(principal, undefined, { esperar: esperaFalsa().esperar }), registro);
     const resposta = await pedir(app);
+    expect(registro.resumos[0]).toMatchObject({ status: 'provedor_indisponivel', provedor: 'gemini', usou_reserva: false });
     expect(resposta.status).toBe(503);
     expect(resposta.body.erro.mensagem).toBe(MENSAGEM_PROVEDOR_INDISPONIVEL);
     expect(await contarPrevisoes(pool)).toEqual({ previsoes: 0, itens: 0 });
