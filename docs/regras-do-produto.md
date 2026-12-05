@@ -339,6 +339,8 @@ Resposta de `POST /previsao`:
 { "erro": { "codigo": "validacao", "mensagem": "Quantidade deve ser um número inteiro maior ou igual a zero." } }
 ```
 
+Nos erros de `validacao` de campo, o objeto `erro` traz também `campos`, um mapa do nome do campo para a mensagem (ex.: `{ "nome": "Já existe um produto com esse nome." }`), usado pelo frontend para mostrar o erro junto do campo (seção 5.1). O campo é opcional e ausente nos demais erros.
+
 | Código | HTTP | Quando |
 | --- | --- | --- |
 | `validacao` | 422 | Entrada inválida (RN1, RN2, RN5, limite de tamanho) |

@@ -4,10 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node -e \"console.log('backend: ainda sem código (porta 3000 reservada)')\"",
+    "dev": "tsx watch --env-file-if-exists=../.env server.ts",
     "build": "node -e \"console.log('backend: nada a gerar')\"",
-    "start": "node -e \"console.log('backend: ainda sem código para subir')\"",
-    "db:migrate": "node -e \"console.log('db:migrate: ainda sem migrações')\"",
-    "db:seed": "node -e \"console.log('db:seed: ainda sem seed')\""
+    "start": "tsx --env-file-if-exists=../.env server.ts",
+    "db:migrate": "tsx --env-file-if-exists=../.env db/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=../.env db/seed.ts"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2"
   }
 }
