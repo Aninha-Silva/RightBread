@@ -51,3 +51,37 @@ export async function contarLinhas(pool: pg.Pool): Promise<{ produtos: number; v
   );
   return { produtos: Number(rows[0]!.produtos), vendas: Number(rows[0]!.vendas) };
 }
+
+export async function contarPrevisoes(pool: pg.Pool): Promise<{ previsoes: number; itens: number }> {
+  const { rows } = await pool.query<{ previsoes: string; itens: string }>(
+    'select (select count(*) from previsoes) as previsoes, (select count(*) from previsao_itens) as itens',
+  );
+  return { previsoes: Number(rows[0]!.previsoes), itens: Number(rows[0]!.itens) };
+}
+
+// Envolve um pool real e faz falhar toda query cujo SQL satisfaz `deveFalhar` (simula banco fora do ar).
+// A condição é reavaliada a cada query, então o teste pode ligar e desligar a falha.
+export function poolComFalha(real: pg.Pool, deveFalhar: (sql: string) => boolean): pg.Pool {
+  const textoDe = (argumento: unknown): string =>
+    typeof argumento === 'string' ? argumento : ((argumento as { text?: string } | undefined)?.text ?? '');
+
+  function comFalha<T extends object>(alvo: T): T {
+    return new Proxy(alvo, {
+      get(objeto, propriedade) {
+        const valor = Reflect.get(objeto, propriedade) as unknown;
+        if (typeof valor !== 'function') return valor;
+        if (propriedade === 'query') {
+          return (...argumentos: unknown[]) => {
+            if (deveFalhar(textoDe(argumentos[0]))) return Promise.reject(new Error('falha simulada do banco'));
+            return (valor as (...a: unknown[]) => unknown).apply(objeto, argumentos);
+          };
+        }
+        if (propriedade === 'connect') {
+          return async () => comFalha((await (valor as () => Promise<object>).apply(objeto)) as object);
+        }
+        return valor.bind(objeto) as unknown;
+      },
+    });
+  }
+  return comFalha(real);
+}

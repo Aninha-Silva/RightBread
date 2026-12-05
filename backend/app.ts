@@ -1,5 +1,7 @@
 import express from 'express';
 import type pg from 'pg';
+import type { LlmClient } from './agent/llm/tipos';
+import type { RegistroAgente } from './agent/log';
 import { rotaNaoEncontrada, tratarErros } from './erros';
 import { rotasProdutos } from './rotas/produtos';
 import { rotasVendas } from './rotas/vendas';
@@ -9,6 +11,10 @@ export type OpcoesApp = {
   agora?: () => Date;
   // Pasta do frontend gerado; se informada, é servida na mesma origem (deploy único, sem CORS).
   pastaFrontend?: string;
+  // Fábrica do cliente de LLM, chamada uma vez por execução do agente (o reserva vale só até o fim dela).
+  criarLlm?: () => LlmClient;
+  // Destino do log do agente (seção 6.8).
+  registro?: RegistroAgente;
 };
 
 export function criarApp(pool: pg.Pool, opcoes: OpcoesApp = {}): express.Express {
