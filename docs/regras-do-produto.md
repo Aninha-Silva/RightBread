@@ -378,7 +378,7 @@ Um serviço único: o backend serve o `frontend/dist`. O build roda `npm run bui
 Regras de segredos:
 
 - No Codespaces, os valores ficam em **Codespaces secrets** (Settings → Codespaces → Secrets, com acesso ao repositório) e aparecem como variáveis de ambiente.
-- **Codespaces secrets e Actions secrets são cofres separados.** O CI precisa dos seus próprios **Actions secrets** (`LLM_BASE_URL`, `LLM_FALLBACK_BASE_URL`, `GEMINI_API_KEY` e `GROQ_API_KEY`) para as evals com o provedor real. A plataforma de deploy guarda os dela.
+- **Codespaces secrets e Actions secrets são cofres separados.** O CI precisa dos seus próprios valores para as evals com o provedor real: **Actions variables** (`LLM_BASE_URL` e `LLM_FALLBACK_BASE_URL`, que são URLs e não segredos) e **Actions secrets** (`GEMINI_API_KEY` e `GROQ_API_KEY`). A plataforma de deploy guarda os dela.
 - `.env` fica no `.gitignore`; o repositório tem um `.env.example` só com placeholders.
 - Nenhum valor real aparece em arquivo versionado, log, issue ou PR.
 
@@ -546,7 +546,7 @@ jobs:
   # e2e, evals e security repetem checkout + setup-node + npm ci e mudam o último passo:
   #   e2e:      mesmo serviço Postgres; npx playwright install --with-deps chromium && npm run test:e2e   (LLM_PROVIDER=fake)
   #   evals:    mesmo serviço Postgres; npm run evals
-  #             env: LLM_BASE_URL, LLM_FALLBACK_BASE_URL, GEMINI_API_KEY e GROQ_API_KEY vindos de Actions secrets
+  #             env: LLM_BASE_URL e LLM_FALLBACK_BASE_URL vindos de Actions variables (vars.*); GEMINI_API_KEY e GROQ_API_KEY de Actions secrets (secrets.*)
   #                  (LLM_PROVIDER fica no padrão openai-compatible)
   #   security: gitleaks/gitleaks-action@v2 + npm audit --audit-level=high
 ```
