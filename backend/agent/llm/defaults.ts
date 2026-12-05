@@ -40,6 +40,11 @@ export function resolverProvedor(env: Ambiente, variaveis: VariaveisDoProvedor):
   } catch {
     throw new Error(`${variaveis.baseUrl} não é uma URL válida.`);
   }
+  // A chave vai no cabeçalho Authorization: só https, exceto máquina local (modelo local em desenvolvimento).
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+    throw new Error(`${variaveis.baseUrl} deve usar https (http só vale para localhost).`);
+  }
   const baseUrl = bruta.replace(/\/+$/, '');
   const padrao = acharPadrao(url.hostname);
   const modelo = ler(env, variaveis.modelo) ?? padrao?.modelo;

@@ -48,6 +48,31 @@ describe('infra: padrões por host', () => {
     });
   });
 
+  test.each([
+    ['http://generativelanguage.googleapis.com/v1beta/openai'],
+    ['http://api.groq.com/openai/v1'],
+    ['http://llm.exemplo.com/v1'],
+    ['ftp://llm.exemplo.com/v1'],
+  ])('infra: %s é recusada para a chave não sair sem criptografia', (url) => {
+    const env = { LLM_BASE_URL: url, LLM_MODEL: 'm', LLM_API_KEY: 'k', GEMINI_API_KEY: 'g', GROQ_API_KEY: 'q' };
+    expect(() => resolverProvedor(env, VARIAVEIS_PRINCIPAL)).toThrow('LLM_BASE_URL deve usar https');
+  });
+
+  test('infra: a base URL do reserva também exige https', () => {
+    const env = { LLM_FALLBACK_BASE_URL: 'http://api.groq.com/openai/v1', GROQ_API_KEY: 'q' };
+    expect(() => resolverProvedor(env, VARIAVEIS_RESERVA)).toThrow('LLM_FALLBACK_BASE_URL deve usar https');
+  });
+
+  test.each([['http://localhost:11434/v1'], ['http://127.0.0.1:8080/v1']])('infra: %s (máquina local) aceita http', (url) => {
+    const env = { LLM_BASE_URL: url, LLM_MODEL: 'local', LLM_API_KEY: 'k' };
+    expect(resolverProvedor(env, VARIAVEIS_PRINCIPAL)).toMatchObject({ baseUrl: url, modelo: 'local' });
+  });
+
+  test('infra: a fábrica recusa a URL http antes de criar o cliente', () => {
+    const env = { LLM_BASE_URL: 'http://generativelanguage.googleapis.com/v1beta/openai', GEMINI_API_KEY: 'g' };
+    expect(() => criarFabricaLlm(env)()).toThrow(/https/);
+  });
+
   test('infra: erros dizem qual variável falta e nunca mostram valores', () => {
     expect(() => resolverProvedor({}, VARIAVEIS_PRINCIPAL)).toThrow('LLM_BASE_URL não definida.');
     expect(() => resolverProvedor({ LLM_BASE_URL: GEMINI }, VARIAVEIS_PRINCIPAL)).toThrow('GEMINI_API_KEY não definida.');
