@@ -17,7 +17,7 @@ export function poolDeTeste(): pg.Pool {
 }
 
 export async function limparTabelas(pool: pg.Pool): Promise<void> {
-  await pool.query('truncate vendas, produtos restart identity cascade');
+  await pool.query('truncate previsao_itens, previsoes, vendas, produtos restart identity cascade');
 }
 
 export type NovoProduto = { nome?: string; custo_unitario?: number; preco_venda?: number };
