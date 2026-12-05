@@ -16,10 +16,10 @@ Critérios de aceite: `specs/previsao-estoque.md`. Decisões de arquitetura: `do
 | `npm run typecheck` | `tsc --noEmit` (`tsconfig.json` único) |
 | `npm test` | Vitest em `tests/` (unidade e integração); exige `TEST_DATABASE_URL` e migra o banco de teste sozinho |
 | `npm run test:e2e` | Playwright em `e2e/` (`LLM_PROVIDER=fake`); sobe backend e frontend contra o banco de teste |
-| `npm run evals` | Vitest em `evals/` (hoje só o teste `infra: smoke`; as 7 evals chegam nos PRs seguintes) |
+| `npm run evals` | Vitest em `evals/` (hoje as evals 3, 4, 6 e 7, com o cliente fake, e o teste `infra: smoke`; as live 1, 2 e 5 chegam nos PRs seguintes) |
 | `npm run db:migrate` / `npm run db:seed` | Migrações (idempotentes, em `backend/db/migrations/`) e seed (só insere se `produtos` estiver vazia); leem `DATABASE_URL` |
 
-Hoje só `evals/` ainda tem apenas o teste `infra: smoke` (não cobre critério); `tests/` e `e2e/` cobrem C1, C2 e C8. Os testes e o e2e usam só `TEST_DATABASE_URL` e se recusam a rodar se ela for igual a `DATABASE_URL`. Husky roda `npm run lint && npm run typecheck` no `pre-commit` e `commitlint` no `commit-msg`; o CI (`.github/workflows/ci.yml`) tem os jobs `quality`, `test`, `e2e`, `evals` e `security`.
+`tests/` e `e2e/` cobrem C1, C2, C8, C9, C11 e C12; `evals/` cobre C7, C9, C10 e C11 (as de provedor real, C5 e C13, ainda não existem). Os testes e o e2e usam só `TEST_DATABASE_URL` e se recusam a rodar se ela for igual a `DATABASE_URL`. Husky roda `npm run lint && npm run typecheck` no `pre-commit` e `commitlint` no `commit-msg`; o agente grava o log de cada execução em `logs/agent.log` (no `.gitignore`); o CI (`.github/workflows/ci.yml`) tem os jobs `quality`, `test`, `e2e`, `evals` e `security`.
 
 Teste de tool calling dos provedores de LLM (Gemini principal, Groq reserva), sem dependências, com as chaves vindas do ambiente:
 
