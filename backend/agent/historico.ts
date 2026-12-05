@@ -91,7 +91,8 @@ export async function consultarHistorico(pool: pg.Pool, hoje: string, dias = DIA
       custo_unitario: Number(primeira.custo_unitario),
       preco_venda: Number(primeira.preco_venda),
       total_vendido: total,
-      base_semana: Math.max(1, Math.round(somaDasMedias)),
+      // Antes de arredondar, limpa o ruído do ponto flutuante: 61,49999999999999 deve valer 61,5 e dar 62.
+      base_semana: Math.max(1, Math.round(Number(somaDasMedias.toFixed(6)))),
       media_por_dia_semana: media,
     });
   }

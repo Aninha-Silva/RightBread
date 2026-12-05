@@ -58,6 +58,23 @@ describe('RN4: base da semana', () => {
     expect(produto!.base_semana).toBe(76); // 15 + 4 + 5 × 11,33 = 75,67
   });
 
+  test('RN4: soma das médias em meia unidade arredonda para cima, apesar do ponto flutuante', async () => {
+    const id = await criarProduto(pool, { nome: 'Meia unidade' });
+    // qua: 3 e 10 (média 6,5); sáb: 7; dom: 18 e 2 (média 10); seg: 12; ter, qui e sex usam a média geral (52 ÷ 6).
+    const vendas: [string, number][] = [
+      ['2026-12-02', 3],
+      ['2026-11-25', 10],
+      ['2026-12-05', 7],
+      ['2026-11-29', 18],
+      ['2026-11-22', 2],
+      ['2026-11-30', 12],
+    ];
+    for (const [data, quantidade] of vendas) await criarVenda(pool, { produto_id: id, data, quantidade });
+    const [produto] = (await consultarHistorico(pool, HOJE)).vendas_por_produto;
+    // 6,5 + 10 + 7 + 12 + 3 × (52 ÷ 6) = 61,5 exatos; em ponto flutuante a soma dá 61,49999999999999.
+    expect(produto!.base_semana).toBe(62);
+  });
+
   test('RN4: base mínima de 1 para produto que teve venda', async () => {
     const id = await criarProduto(pool, { nome: 'Raro' });
     for (let i = 0; i < 30; i += 1) {
