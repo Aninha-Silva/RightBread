@@ -93,6 +93,37 @@ describe('C12: troca para o reserva', () => {
     expect(resposta.usou_reserva).toBe(true);
   });
 
+  test.each([
+    [400, 'requisição recusada'],
+    [401, 'chave inválida'],
+    [403, 'acesso negado'],
+    [404, 'modelo inexistente'],
+  ])('C12: HTTP %i no principal não tem retry e vai direto ao reserva, sem espera', async (status, motivo) => {
+    const principal = criarLlmFake([new ErroProvedor(motivo, false, status)], { repetirUltimo: true, provedor: 'gemini' });
+    const reserva = criarLlmFake([respostaTexto('ok')], { provedor: 'groq' });
+    const espera = esperaFalsa();
+    const router = new RouterLlmClient(principal, reserva, { esperar: espera.esperar });
+
+    const resposta = await router.completar(MENSAGENS, []);
+
+    expect(principal.chamadas).toBe(1);
+    expect(espera.esperas).toEqual([]);
+    expect(reserva.chamadas).toBe(1);
+    expect(resposta).toMatchObject({ provedor: 'groq', usou_reserva: true });
+  });
+
+  test('C12: erro não recuperável também no reserva: 1 chamada em cada, sem espera, e erro controlado', async () => {
+    const principal = criarLlmFake([new ErroProvedor('chave inválida', false, 401)], { repetirUltimo: true });
+    const reserva = criarLlmFake([new ErroProvedor('modelo inexistente', false, 404)], { repetirUltimo: true });
+    const espera = esperaFalsa();
+    const router = new RouterLlmClient(principal, reserva, { esperar: espera.esperar });
+
+    await expect(router.completar(MENSAGENS, [])).rejects.toBeInstanceOf(ProvedoresIndisponiveis);
+    expect(principal.chamadas).toBe(1);
+    expect(reserva.chamadas).toBe(1);
+    expect(espera.esperas).toEqual([]);
+  });
+
   test('C12: o reserva repete a mesma regra de retry', async () => {
     const principal = criarLlmFake([erro503()], { repetirUltimo: true });
     const reserva = criarLlmFake([erro429(), respostaTexto('ok')], { provedor: 'groq' });
@@ -293,6 +324,23 @@ describe('C12: de ponta a ponta em POST /previsao', () => {
     expect(MENSAGEM_PROVEDOR_INDISPONIVEL).toBe('O serviço de previsão está indisponível no momento. Tente novamente em alguns minutos.');
     expect(espera.esperas).toEqual([2000, 4000, 8000, 2000, 4000, 8000]);
     expect(registro.resumos[0]).toMatchObject({ status: 'provedor_indisponivel', iteracoes: 1 });
+    expect(await contarPrevisoes(pool)).toEqual({ previsoes: 0, itens: 0 });
+  });
+
+  test('C12: principal com 404 e reserva fora do ar (5xx): o reserva faz o retry e o resultado é o 503 controlado', async () => {
+    await criarHistorico(pool);
+    const principal = criarLlmFake([new ErroProvedor('modelo inexistente', false, 404)], { repetirUltimo: true });
+    const reserva = criarLlmFake([erro503()], { repetirUltimo: true });
+    const espera = esperaFalsa();
+    const app = appComLlm(pool, () => new RouterLlmClient(principal, reserva, { esperar: espera.esperar }));
+
+    const resposta = await request(app).post('/previsao').send({ evento: { efeito: 'nenhum' } });
+
+    expect(resposta.status).toBe(503);
+    expect(resposta.body.erro.mensagem).toBe(MENSAGEM_PROVEDOR_INDISPONIVEL);
+    expect(principal.chamadas).toBe(1);
+    expect(reserva.chamadas).toBe(4);
+    expect(espera.esperas).toEqual([2000, 4000, 8000]);
     expect(await contarPrevisoes(pool)).toEqual({ previsoes: 0, itens: 0 });
   });
 
