@@ -8,16 +8,18 @@ Critérios de aceite: `specs/previsao-estoque.md`. Decisões de arquitetura: `do
 
 | Comando | Função |
 | --- | --- |
+| `npm ci` | Instala as dependências exatas do `package-lock.json` (também usado no CI) |
 | `npm install` | Instala as dependências |
-| `npm run dev` | Backend na porta 3000 e frontend na 5173 |
-| `npm run build` / `npm start` | Gera o frontend e sobe o servidor único |
-| `npm run lint` / `npm run typecheck` | ESLint e `tsc --noEmit` |
-| `npm test` | Testes de unidade e integração |
-| `npm run test:e2e` | Playwright |
-| `npm run evals` | As 7 evals |
-| `npm run db:migrate` / `npm run db:seed` | Migrações e seed |
+| `npm run dev` | Backend na porta 3000 e frontend na 5173 (hoje, scripts mínimos que só avisam que não há código) |
+| `npm run build` / `npm start` | Gera o frontend e sobe o servidor único (hoje, scripts mínimos) |
+| `npm run lint` | ESLint (`eslint.config.js` único para os dois workspaces) |
+| `npm run typecheck` | `tsc --noEmit` (`tsconfig.json` único) |
+| `npm test` | Vitest em `tests/` (unidade e integração) |
+| `npm run test:e2e` | Playwright em `e2e/` (`LLM_PROVIDER=fake`) |
+| `npm run evals` | Vitest em `evals/` (hoje só o teste `infra: smoke`; as 7 evals chegam nos PRs seguintes) |
+| `npm run db:migrate` / `npm run db:seed` | Migrações e seed (hoje, scripts mínimos) |
 
-Esses comandos passam a existir conforme o monorepo é montado; até lá, só o script abaixo roda.
+Os scripts de `dev`, `build`, `start`, `db:migrate` e `db:seed` são placeholders que funcionam e não quebram; ganham código real conforme os PRs seguintes. Os três diretórios de teste têm um teste `infra: smoke` que não cobre critério. Husky roda `npm run lint && npm run typecheck` no `pre-commit` e `commitlint` no `commit-msg`; o CI (`.github/workflows/ci.yml`) tem os jobs `quality`, `test`, `e2e`, `evals` e `security`.
 
 Teste de tool calling dos provedores de LLM (Gemini principal, Groq reserva), sem dependências, com as chaves vindas do ambiente:
 
