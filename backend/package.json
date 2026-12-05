@@ -1,0 +1,13 @@
+{
+  "name": "@paocerto/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node -e \"console.log('backend: ainda sem código (porta 3000 reservada)')\"",
+    "build": "node -e \"console.log('backend: nada a gerar')\"",
+    "start": "node -e \"console.log('backend: ainda sem código para subir')\"",
+    "db:migrate": "node -e \"console.log('db:migrate: ainda sem migrações')\"",
+    "db:seed": "node -e \"console.log('db:seed: ainda sem seed')\""
+  }
+}
