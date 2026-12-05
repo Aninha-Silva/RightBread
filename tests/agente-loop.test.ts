@@ -105,6 +105,69 @@ describe('C9: erro de validação volta ao modelo', () => {
   });
 });
 
+describe('C9: várias tool calls na mesma resposta', () => {
+  const juntar = (...respostas: RespostaFake[]): RespostaFake => ({ tool_calls: respostas.flatMap((r) => r.tool_calls ?? []) });
+
+  test('C9: chamadas depois de salvar_previsao ficam registradas no log e não são executadas', async () => {
+    const { produtos, base } = await criarHistorico(pool);
+    const registro = criarRegistroEmMemoria();
+    const llm = criarLlmFake([
+      chamadaTool('consultar_historico', {}),
+      juntar(
+        chamadaTool('salvar_previsao', { itens: itensDePrevisao(produtos, base), confianca_geral: 'media' }),
+        chamadaTool('consultar_historico', {}),
+        chamadaTool('salvar_previsao', { itens: itensDePrevisao(produtos, base + 1), confianca_geral: 'alta' }),
+      ),
+    ]);
+
+    const resultado = await executar(llm, { registro });
+
+    expect(resultado.status).toBe('pendente');
+    expect(llm.chamadas).toBe(2);
+    expect(registro.toolCalls.map((l) => [l.tool, l.status])).toEqual([
+      ['consultar_historico', 'ok'],
+      ['salvar_previsao', 'ok'],
+      ['consultar_historico', 'erro'],
+      ['salvar_previsao', 'erro'],
+    ]);
+    expect(registro.toolCalls[3]!.result).toMatch(/já foi salva/);
+    // Só a primeira previsão foi gravada.
+    expect(await contarPrevisoes(pool)).toEqual({ previsoes: 1, itens: produtos.length });
+    expect(registro.resumos[0]).toMatchObject({ status: 'ok', iteracoes: 2 });
+  });
+
+  test('C9: todas as chamadas anteriores ao salvamento na mesma resposta são executadas na ordem', async () => {
+    const { produtos, base } = await criarHistorico(pool);
+    const registro = criarRegistroEmMemoria();
+    const llm = criarLlmFake([
+      juntar(
+        chamadaTool('consultar_historico', {}),
+        chamadaTool('salvar_previsao', { itens: itensDePrevisao(produtos, base), confianca_geral: 'media' }),
+      ),
+    ]);
+    await executar(llm, { registro });
+    expect(registro.toolCalls.map((l) => [l.tool, l.status])).toEqual([
+      ['consultar_historico', 'ok'],
+      ['salvar_previsao', 'ok'],
+    ]);
+  });
+
+  test('C9: um salvamento recusado na mesma resposta não impede o segundo, já corrigido', async () => {
+    const { produtos, base } = await criarHistorico(pool);
+    const registro = criarRegistroEmMemoria();
+    const llm = criarLlmFake([
+      chamadaTool('consultar_historico', {}),
+      juntar(
+        chamadaTool('salvar_previsao', { itens: itensDePrevisao(produtos, -5), confianca_geral: 'media' }),
+        chamadaTool('salvar_previsao', { itens: itensDePrevisao(produtos, base), confianca_geral: 'media' }),
+      ),
+    ]);
+    await executar(llm, { registro });
+    expect(await contarPrevisoes(pool)).toEqual({ previsoes: 1, itens: produtos.length });
+    expect(registro.toolCalls.at(-2)!.result).toMatch(/erro/);
+  });
+});
+
 describe('loop: semana-alvo e evento são injetados pelo código', () => {
   test('infra: o modelo não consegue alterar semana_alvo nem o evento nos argumentos', async () => {
     const { produtos, base } = await criarHistorico(pool);

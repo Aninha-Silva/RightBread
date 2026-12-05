@@ -212,6 +212,8 @@ limite atingido => erro controlado, nada gravado
 
 O caminho normal usa 2 iterações (consulta, depois salva); as 4 restantes são folga para correções.
 
+Se uma resposta do modelo trouxer mais de uma tool call, todas são processadas na ordem e todas geram linha de log (6.8). Depois de um `salvar_previsao` bem-sucedido, as chamadas seguintes da mesma resposta não são executadas (para não gravar uma segunda previsão nem falhar depois de salvar): cada uma é registrada no log com status `erro` e o resultado `{ erro: "..." }`, e a execução termina ao fim da resposta.
+
 Há três tipos de erro, cada um com seu tratamento:
 
 - **Validação** (itens inválidos, produto faltando, acima do teto, variação fora do percentual): volta ao modelo como resultado da tool, que corrige.

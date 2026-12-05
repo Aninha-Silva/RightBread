@@ -112,6 +112,7 @@ export async function executarAgente(entrada: EntradaAgente): Promise<ResultadoA
       // A mensagem do assistente volta ao provedor exatamente como chegou.
       mensagens.push(resposta.mensagem);
 
+      let salvou: ResultadoAgente | null = null;
       for (const chamada of chamadas) {
         const nome = chamada.function.name;
         const argumentos = chamada.function.arguments;
@@ -120,7 +121,11 @@ export async function executarAgente(entrada: EntradaAgente): Promise<ResultadoA
         const duracao = () => Math.round(performance.now() - inicioDaTool);
 
         let resultado: unknown;
-        if (!tool) {
+        if (salvou) {
+          // Depois de salvar, o resto da resposta não é executado, mas cada chamada continua registrada no log.
+          resultado = { erro: 'Não executada: a previsão já foi salva nesta execução.' };
+          registro.toolCall({ run_id: runId, tool: nome, args: argumentosParaLog(argumentos), result: truncarResultado(JSON.stringify(resultado)), duration_ms: 0, status: 'erro' });
+        } else if (!tool) {
           resultado = { erro: `Tool desconhecida: ${nome}. Use consultar_historico ou salvar_previsao.` };
           registro.toolCall({ run_id: runId, tool: nome, args: argumentosParaLog(argumentos), result: truncarResultado(JSON.stringify(resultado)), duration_ms: duracao(), status: 'erro' });
         } else {
@@ -138,10 +143,13 @@ export async function executarAgente(entrada: EntradaAgente): Promise<ResultadoA
         const texto = JSON.stringify(resultado);
         mensagens.push({ role: 'tool', tool_call_id: chamada.id, content: envolverEmDados(texto) });
 
-        if (nome === 'salvar_previsao' && resultado && typeof resultado === 'object' && 'previsao_id' in resultado) {
-          status = 'ok';
-          return { previsao_id: Number(resultado.previsao_id), semana_alvo: semanaAlvo, status: 'pendente' };
+        if (!salvou && nome === 'salvar_previsao' && resultado && typeof resultado === 'object' && 'previsao_id' in resultado) {
+          salvou = { previsao_id: Number(resultado.previsao_id), semana_alvo: semanaAlvo, status: 'pendente' };
         }
+      }
+      if (salvou) {
+        status = 'ok';
+        return salvou;
       }
     }
 
