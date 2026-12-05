@@ -19,7 +19,7 @@ afterAll(async () => {
 });
 
 describe('RN3: dias com registro', () => {
-  test('RN3: conta datas distintas na janela de 30 dias contando hoje, inclusive registros com zero', async () => {
+  test('C7 (RN3): conta datas distintas na janela de 30 dias contando hoje, inclusive registros com zero', async () => {
     const a = await criarProduto(pool, { nome: 'A' });
     const b = await criarProduto(pool, { nome: 'B' });
     await criarVenda(pool, { produto_id: a, data: HOJE, quantidade: 3 });
@@ -31,7 +31,7 @@ describe('RN3: dias com registro', () => {
 });
 
 describe('RN4: base da semana', () => {
-  test('RN4: com vendas constantes a base é 7 vezes a quantidade diária', async () => {
+  test('C4 (RN4): com vendas constantes a base é 7 vezes a quantidade diária', async () => {
     const id = await criarProduto(pool, { nome: 'Pão', custo_unitario: 0.5, preco_venda: 1.5 });
     for (let i = 0; i < 10; i += 1) await criarVenda(pool, { produto_id: id, data: somarDias(HOJE, -i), quantidade: 10 });
     const h = await consultarHistorico(pool, HOJE);
@@ -47,7 +47,7 @@ describe('RN4: base da semana', () => {
     });
   });
 
-  test('RN4: média por dia da semana e dia sem registro usando a média geral do produto', async () => {
+  test('C4 (RN4): média por dia da semana e dia sem registro usando a média geral do produto', async () => {
     const id = await criarProduto(pool, { nome: 'Bolo' });
     await criarVenda(pool, { produto_id: id, data: '2026-11-30', quantidade: 10 }); // segunda
     await criarVenda(pool, { produto_id: id, data: '2026-11-23', quantidade: 20 }); // segunda
@@ -58,7 +58,7 @@ describe('RN4: base da semana', () => {
     expect(produto!.base_semana).toBe(76); // 15 + 4 + 5 × 11,33 = 75,67
   });
 
-  test('RN4: soma das médias em meia unidade arredonda para cima, apesar do ponto flutuante', async () => {
+  test('C4 (RN4): soma das médias em meia unidade arredonda para cima, apesar do ponto flutuante', async () => {
     const id = await criarProduto(pool, { nome: 'Meia unidade' });
     // qua: 3 e 10 (média 6,5); sáb: 7; dom: 18 e 2 (média 10); seg: 12; ter, qui e sex usam a média geral (52 ÷ 6).
     const vendas: [string, number][] = [
@@ -75,7 +75,7 @@ describe('RN4: base da semana', () => {
     expect(produto!.base_semana).toBe(62);
   });
 
-  test('RN4: base mínima de 1 para produto que teve venda', async () => {
+  test('C4 (RN4): base mínima de 1 para produto que teve venda', async () => {
     const id = await criarProduto(pool, { nome: 'Raro' });
     for (let i = 0; i < 30; i += 1) {
       await criarVenda(pool, { produto_id: id, data: somarDias(HOJE, -i), quantidade: i === 1 ? 1 : 0 });
@@ -85,7 +85,7 @@ describe('RN4: base da semana', () => {
     expect(produto!.base_semana).toBe(1); // a soma das médias é 0,4, que arredonda para 0
   });
 
-  test('RN4: produto sem nenhuma venda no período não entra', async () => {
+  test('C4 (RN4): produto sem nenhuma venda no período não entra', async () => {
     const vende = await criarProduto(pool, { nome: 'Vende' });
     const zerado = await criarProduto(pool, { nome: 'Zerado' });
     await criarProduto(pool, { nome: 'Sem registro' });
@@ -97,7 +97,7 @@ describe('RN4: base da semana', () => {
     expect(h.vendas_por_produto.map((p) => p.produto)).toEqual(['Vende']);
   });
 
-  test('RN4: a janela consultada muda com dias_retroativos', async () => {
+  test('C4 (RN4): a janela consultada muda com dias_retroativos', async () => {
     const id = await criarProduto(pool, { nome: 'Pão' });
     await criarVenda(pool, { produto_id: id, data: HOJE, quantidade: 7 });
     await criarVenda(pool, { produto_id: id, data: somarDias(HOJE, -20), quantidade: 7 });
