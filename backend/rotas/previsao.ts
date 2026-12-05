@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { contarDiasComRegistro, MINIMO_DIAS_COM_REGISTRO } from '../agent/historico';
 import type { LlmClient } from '../agent/llm/tipos';
 import type { RegistroAgente } from '../agent/log';
-import { executarAgente, MENSAGEM_PROVEDOR_INDISPONIVEL } from '../agent/loop';
+import { executarAgente, MENSAGEM_ERRO_INFRA, MENSAGEM_PROVEDOR_INDISPONIVEL } from '../agent/loop';
 import { hojeSaoPaulo, semanaAlvo } from '../datas';
 import { ErroApi } from '../erros';
 import { corpoPrevisaoSchema, validar } from '../validacao';
@@ -30,7 +30,14 @@ export function rotasPrevisao(pool: pg.Pool, deps: Dependencias): Router {
 
     // RN3 / C7: sem histórico suficiente o LLM nem é criado.
     const hoje = hojeSaoPaulo(deps.agora());
-    const dias = await contarDiasComRegistro(pool, hoje);
+    let dias: number;
+    try {
+      dias = await contarDiasComRegistro(pool, hoje);
+    } catch (erro) {
+      // C11: falha de banco na consulta vira 503 controlado, e o processo segue atendendo.
+      console.error('falha ao contar os dias com registro:', erro instanceof Error ? erro.message : String(erro));
+      throw new ErroApi('servico_indisponivel', MENSAGEM_ERRO_INFRA);
+    }
     if (dias < MINIMO_DIAS_COM_REGISTRO) {
       throw new ErroApi(
         'historico_insuficiente',

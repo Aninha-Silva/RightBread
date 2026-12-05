@@ -1,8 +1,13 @@
-import { describe, expect, test } from 'vitest';
+import request from 'supertest';
+import type pg from 'pg';
+import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { chamadaTool, criarLlmFake, respostaTexto } from '../backend/agent/llm/fake';
 import { OpenAiCompativelClient } from '../backend/agent/llm/openai-compativel';
 import { ESPERAS_PADRAO_MS, ProvedoresIndisponiveis, RouterLlmClient } from '../backend/agent/llm/router';
 import { ErroProvedor, type MensagemChat } from '../backend/agent/llm/tipos';
+import { MENSAGEM_PROVEDOR_INDISPONIVEL } from '../backend/agent/loop';
+import { appComLlm, criarHistorico, criarRegistroEmMemoria, itensDePrevisao } from './helpers/agente';
+import { contarPrevisoes, limparTabelas, poolDeTeste } from './helpers/banco';
 
 // C12: limite de uso (429), erro de servidor ou tempo esgotado => até 3 novas tentativas com espera crescente,
 // troca para o provedor reserva e, se todos falharem, erro controlado.
@@ -230,5 +235,84 @@ describe('C12: cliente openai-compatible', () => {
   test('C12: a chamada de tool do fake e do cliente real têm o mesmo formato', () => {
     const { tool_calls } = chamadaTool('salvar_previsao', { a: 1 });
     expect(tool_calls![0]).toMatchObject({ type: 'function', function: { name: 'salvar_previsao', arguments: '{"a":1}' } });
+  });
+});
+
+describe('C12: de ponta a ponta em POST /previsao', () => {
+  let pool: pg.Pool;
+
+  beforeEach(async () => {
+    pool ??= poolDeTeste();
+    await limparTabelas(pool);
+  });
+
+  afterAll(async () => {
+    await pool?.end();
+  });
+
+  const pedir = (app: ReturnType<typeof appComLlm>) => request(app).post('/previsao').send({ evento: { efeito: 'nenhum' } });
+
+  test('C12: principal fora do ar: o reserva conclui a previsão, que fica ativo até o fim da execução', async () => {
+    const { produtos, base } = await criarHistorico(pool);
+    const principal = criarLlmFake([erro503()], { repetirUltimo: true, provedor: 'gemini' });
+    const reserva = criarLlmFake(
+      [
+        chamadaTool('consultar_historico', { dias_retroativos: 30 }),
+        chamadaTool('salvar_previsao', { itens: itensDePrevisao(produtos, base), confianca_geral: 'media' }),
+      ],
+      { provedor: 'groq' },
+    );
+    const espera = esperaFalsa();
+    const registro = criarRegistroEmMemoria();
+    const app = appComLlm(pool, () => new RouterLlmClient(principal, reserva, { esperar: espera.esperar }), registro);
+
+    const resposta = await pedir(app);
+
+    expect(resposta.status).toBe(200);
+    expect(resposta.body.status).toBe('pendente');
+    expect(principal.chamadas).toBe(4); // só na 1ª chamada do loop; na 2ª o reserva já estava ativo
+    expect(reserva.chamadas).toBe(2);
+    expect(espera.esperas).toEqual([2000, 4000, 8000]);
+    // As tentativas de retry não contam como iterações do loop.
+    expect(registro.resumos[0]).toMatchObject({ iteracoes: 2, provedor: 'groq', usou_reserva: true, status: 'ok' });
+    expect(await contarPrevisoes(pool)).toEqual({ previsoes: 1, itens: produtos.length });
+  });
+
+  test('C12: principal e reserva falham: 503 com a mensagem controlada e nada gravado', async () => {
+    await criarHistorico(pool);
+    const principal = criarLlmFake([erro429()], { repetirUltimo: true });
+    const reserva = criarLlmFake([erro503()], { repetirUltimo: true });
+    const espera = esperaFalsa();
+    const registro = criarRegistroEmMemoria();
+    const app = appComLlm(pool, () => new RouterLlmClient(principal, reserva, { esperar: espera.esperar }), registro);
+
+    const resposta = await pedir(app);
+
+    expect(resposta.status).toBe(503);
+    expect(resposta.body).toEqual({ erro: { codigo: 'servico_indisponivel', mensagem: MENSAGEM_PROVEDOR_INDISPONIVEL } });
+    expect(MENSAGEM_PROVEDOR_INDISPONIVEL).toBe('O serviço de previsão está indisponível no momento. Tente novamente em alguns minutos.');
+    expect(espera.esperas).toEqual([2000, 4000, 8000, 2000, 4000, 8000]);
+    expect(registro.resumos[0]).toMatchObject({ status: 'provedor_indisponivel', iteracoes: 1 });
+    expect(await contarPrevisoes(pool)).toEqual({ previsoes: 0, itens: 0 });
+  });
+
+  test('C12: sem reserva configurado, o principal esgotado também dá 503 controlado', async () => {
+    await criarHistorico(pool);
+    const principal = criarLlmFake([new ErroProvedor('tempo esgotado', true)], { repetirUltimo: true });
+    const app = appComLlm(pool, () => new RouterLlmClient(principal, undefined, { esperar: esperaFalsa().esperar }));
+    const resposta = await pedir(app);
+    expect(resposta.status).toBe(503);
+    expect(resposta.body.erro.mensagem).toBe(MENSAGEM_PROVEDOR_INDISPONIVEL);
+    expect(await contarPrevisoes(pool)).toEqual({ previsoes: 0, itens: 0 });
+  });
+
+  test('C12: configuração de LLM ausente responde 503 controlado, sem vazar variáveis', async () => {
+    await criarHistorico(pool);
+    const app = appComLlm(pool, () => {
+      throw new Error('LLM_BASE_URL não definida.');
+    });
+    const resposta = await pedir(app);
+    expect(resposta.status).toBe(503);
+    expect(resposta.body.erro.mensagem).toBe(MENSAGEM_PROVEDOR_INDISPONIVEL);
   });
 });
