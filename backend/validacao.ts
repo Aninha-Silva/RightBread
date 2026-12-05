@@ -79,7 +79,8 @@ export function vendasSchema(hoje: string) {
 // RN5: evento informado pelo dono. A descrição é opcional (até 200 caracteres), o efeito padrão é `nenhum`
 // e o percentual só vale com efeito (1 a 200 para `aumenta`, 1 a 90 para `reduz`).
 export const eventoSchema = z
-  .object({
+  .object(
+    {
     descricao: z
       .string({ error: 'A descrição do evento deve ser um texto.' })
       .trim()
@@ -90,7 +91,9 @@ export const eventoSchema = z
       .number({ error: 'O percentual deve ser um número inteiro.' })
       .int('O percentual deve ser um número inteiro.')
       .optional(),
-  })
+    },
+    { error: 'O evento deve ser um objeto com descricao, efeito e percentual.' },
+  )
   .superRefine((evento, ctx) => {
     if (evento.percentual === undefined) return;
     if (evento.efeito === 'nenhum') {
@@ -110,6 +113,7 @@ export const eventoSchema = z
 export type Evento = z.infer<typeof eventoSchema>;
 
 // Corpo de POST /previsao: `{ evento: { descricao?, efeito?, percentual? } }`; sem evento vale "nenhum".
-export const corpoPrevisaoSchema = z.object({
-  evento: eventoSchema.default({ efeito: 'nenhum' }),
-});
+export const corpoPrevisaoSchema = z.object(
+  { evento: eventoSchema.default({ efeito: 'nenhum' }) },
+  { error: 'O corpo deve ser um objeto JSON com o evento.' },
+);
