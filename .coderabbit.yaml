@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: pt-BR
+reviews:
+  profile: chill
+  request_changes_workflow: true
+  high_level_summary: true
+  path_instructions:
+    - path: '**'
+      instructions: |
+        Leia docs/regras-do-produto.md: se o código e o documento divergirem, o documento vale.
+        Exija em todo PR:
+        1. Critério C# citado: o título ou a descrição cita um critério C# de specs/previsao-estoque.md, ou diz que é infraestrutura. Sem isso, peça a correção.
+        2. Teste para o código novo: todo código novo de comportamento tem teste, e o título do teste cita o ID do critério (ex.: "C2: salva vendas do dia"). Código de infraestrutura pode usar testes "infra: smoke".
+        3. Nenhum segredo: aponte qualquer chave de API, string de conexão (postgres://), token, .env ou valor real em arquivo versionado, log, issue ou PR. A chave do LLM existe só no backend.
+    - path: 'backend/agent/tools/**'
+      instructions: |
+        Cada tool deve ter nome, description, schema Zod de entrada e schema Zod de saída (skill revisar-schema-tool).
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
