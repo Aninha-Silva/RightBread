@@ -44,7 +44,7 @@ export class OpenAiCompativelClient implements LlmClient {
         headers: { 'content-type': 'application/json', authorization: `Bearer ${chave}` },
         // As mensagens vão como estão, inclusive as tool_calls do assistente com os campos extras
         // (o Gemini 3 exige as assinaturas de raciocínio de volta).
-        body: JSON.stringify({ model: modelo, messages: mensagens, tools, temperature: 0 }),
+        body: JSON.stringify({ model: modelo, messages: mensagens, tools, tool_choice: 'auto', temperature: 0 }),
         signal: AbortSignal.timeout(this.tempoLimiteMs),
       });
       if (!resposta.ok) {
