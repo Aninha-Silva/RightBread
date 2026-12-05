@@ -239,8 +239,10 @@ Os argumentos de `salvar_previsao` são o ponto em que a resposta do modelo vira
 
 - O cliente fala com o provedor por uma interface `LlmClient`, com duas implementações: `openai-compatible` (API Chat Completions com tool calling, usada com um modelo gratuito) e `fake` (respostas roteirizadas, sem rede e sem custo, usada em e2e e evals determinísticos).
 - Provedor e modelo mudam só por variáveis de ambiente, sem alterar código. Qualquer provedor que exponha uma API compatível com a Chat Completions da OpenAI e suporte tool calling serve.
+- **Mapa de padrões por host** em `backend/agent/llm/defaults.ts`: `generativelanguage.googleapis.com` → `gemini-3.1-flash-lite` + `GEMINI_API_KEY`; `groq.com` → `openai/gpt-oss-120b` + `GROQ_API_KEY`. `LLM_BASE_URL` é o principal e `LLM_FALLBACK_BASE_URL` o reserva (opcional). `LLM_MODEL`, `LLM_API_KEY`, `LLM_FALLBACK_MODEL` e `LLM_FALLBACK_API_KEY` são sobrescritas opcionais; host desconhecido exige as três do respectivo provedor (base URL, modelo e chave). `LLM_PROVIDER` é opcional, com padrão `openai-compatible`, e só testes e CI usam `fake`.
+- **Reenvio de `tool_calls`:** o cliente reenvia as `tool_calls` do assistente exatamente como recebidas, inclusive campos extras como `extra_content`, porque o Gemini 3 exige as assinaturas de raciocínio de volta.
 - O modelo é gratuito e tem limite de uso. Por isso o `POST /previsao` tem rate limit próprio (seção 7.4) e os testes e evals que usam o provedor real rodam em sequência, com poucas chamadas.
-- **Principal e reserva:** um `RouterLlmClient` envolve dois `LlmClient` configurados por variáveis de ambiente (`LLM_*` para o principal e `LLM_FALLBACK_*` para o reserva). Sem as variáveis do reserva, não há reserva.
+- **Principal e reserva:** um `RouterLlmClient` envolve dois `LlmClient` configurados por variáveis de ambiente (`LLM_*` para o principal e `LLM_FALLBACK_*` para o reserva, resolvidos pelo mapa de padrões acima). Sem `LLM_FALLBACK_BASE_URL`, não há reserva. No padrão, o principal é o Gemini e o reserva é o Groq.
 - A troca acontece por chamada e só depois de esgotadas as tentativas do principal (6.2). Quando troca, o reserva fica ativo até o fim daquela execução, sem alternar de volta no meio do loop, e o histórico de mensagens (formato Chat Completions) segue igual.
 - Não há serviço de roteamento externo: a troca é código do próprio backend e é testada com o provedor `fake`.
 
@@ -362,11 +364,13 @@ Um serviço único: o backend serve o `frontend/dist`. O build roda `npm run bui
 | --- | --- | --- |
 | `DATABASE_URL` | String do Neon | Codespaces: branch `dev`. Plataforma de deploy: branch `main` |
 | `TEST_DATABASE_URL` | String do banco de testes | Codespaces: branch `test`. CI: container de serviço |
-| `LLM_PROVIDER` | `openai-compatible` ou `fake` | Todos os ambientes |
-| `LLM_BASE_URL` | URL base da API do provedor principal, sem barra no final | Codespaces, Actions, plataforma |
-| `LLM_MODEL` | Nome do modelo gratuito | Codespaces, Actions, plataforma |
-| `LLM_API_KEY` | Chave do provedor principal | Codespaces, Actions, plataforma |
-| `LLM_FALLBACK_BASE_URL`, `LLM_FALLBACK_MODEL`, `LLM_FALLBACK_API_KEY` | Provedor reserva (opcional; sem elas não há reserva), nos mesmos formatos das três variáveis acima | Codespaces, Actions, plataforma |
+| `LLM_BASE_URL` | **Obrigatória.** URL base do provedor principal, sem barra no final (Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`) | Codespaces, Actions, plataforma |
+| `GEMINI_API_KEY` | **Obrigatória.** Chave do Google AI Studio (Gemini) | Codespaces, Actions, plataforma |
+| `GROQ_API_KEY` | **Obrigatória só se `LLM_FALLBACK_BASE_URL` estiver definida.** Chave do Groq (reserva) | Codespaces, Actions, plataforma |
+| `LLM_FALLBACK_BASE_URL` | Opcional. URL base do provedor reserva (Groq: `https://api.groq.com/openai/v1`); sem ela não há reserva | Codespaces, Actions, plataforma |
+| `LLM_MODEL`, `LLM_API_KEY` | Opcionais. Sobrescrevem o modelo e a chave padrão do principal; host desconhecido exige as três do principal | Qualquer um |
+| `LLM_FALLBACK_MODEL`, `LLM_FALLBACK_API_KEY` | Opcionais. Sobrescrevem o modelo e a chave padrão do reserva; host desconhecido exige as três do reserva | Qualquer um |
+| `LLM_PROVIDER` | Opcional. `openai-compatible` (padrão) ou `fake` (só testes e CI) | Qualquer um |
 | `LLM_PRICE_IN_PER_1M`, `LLM_PRICE_OUT_PER_1M` | Preço por milhão de tokens (opcional, padrão 0) | Qualquer um |
 | `PORT` | Porta do servidor (padrão 3000) | Plataforma |
 | `RATE_LIMIT_PREVISAO_POR_HORA` | Limite do `POST /previsao` (padrão 10) | Qualquer um |
@@ -374,7 +378,7 @@ Um serviço único: o backend serve o `frontend/dist`. O build roda `npm run bui
 Regras de segredos:
 
 - No Codespaces, os valores ficam em **Codespaces secrets** (Settings → Codespaces → Secrets, com acesso ao repositório) e aparecem como variáveis de ambiente.
-- **Codespaces secrets e Actions secrets são cofres separados.** O CI precisa dos seus próprios **Actions secrets** (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` e, se quiser reserva no CI, as três `LLM_FALLBACK_*`) para as evals com o provedor real. A plataforma de deploy guarda os dela.
+- **Codespaces secrets e Actions secrets são cofres separados.** O CI precisa dos seus próprios **Actions secrets** (`LLM_BASE_URL`, `LLM_FALLBACK_BASE_URL`, `GEMINI_API_KEY` e `GROQ_API_KEY`) para as evals com o provedor real. A plataforma de deploy guarda os dela.
 - `.env` fica no `.gitignore`; o repositório tem um `.env.example` só com placeholders.
 - Nenhum valor real aparece em arquivo versionado, log, issue ou PR.
 
@@ -485,6 +489,7 @@ projeto/
 ### 10.4 Convenções
 
 - Commits e títulos de PR seguem Conventional Commits (`feat`, `fix`, `chore`, `docs`, `test`, `refactor`, `ci`), pequenos e descritivos.
+- Mensagens de commit e títulos de PR em inglês, no formato Conventional Commits; descrição do PR, identificadores de domínio, interface e documentação em português do Brasil.
 - Todo PR cita o critério C# da seção 8 que implementa (ou diz que é infraestrutura).
 - Comentários do agente de revisão são respondidos em commits seguintes (`fix: ... (review)`) e na conversa do PR.
 - Identificadores de domínio em português (`produto`, `venda`, `previsao`, nomes das tools e das tabelas); termos técnicos em inglês. Interface e documentação em português do Brasil.
@@ -541,7 +546,8 @@ jobs:
   # e2e, evals e security repetem checkout + setup-node + npm ci e mudam o último passo:
   #   e2e:      mesmo serviço Postgres; npx playwright install --with-deps chromium && npm run test:e2e   (LLM_PROVIDER=fake)
   #   evals:    mesmo serviço Postgres; npm run evals
-  #             env: LLM_PROVIDER=openai-compatible, LLM_BASE_URL, LLM_MODEL e LLM_API_KEY vindos de Actions secrets
+  #             env: LLM_BASE_URL, LLM_FALLBACK_BASE_URL, GEMINI_API_KEY e GROQ_API_KEY vindos de Actions secrets
+  #                  (LLM_PROVIDER fica no padrão openai-compatible)
   #   security: gitleaks/gitleaks-action@v2 + npm audit --audit-level=high
 ```
 
@@ -554,7 +560,7 @@ Cada ADR tem Contexto, Decisão e Consequências. Uma decisão nova que mude a s
 - **0001 — LLM com tool calling em vez de modelo de ML treinado.** Falta dado real e tempo de treino e validação. A previsão é uma heurística assistida por LLM, sem a precisão estatística de um modelo treinado, e o README diz isso. As partes numéricas (base, variação, custo, receita) são calculadas pelo código, não pelo modelo.
 - **0002 — TypeScript em frontend e backend.** Uma linguagem, um lint, um type check e um runner de testes; Husky e CI ficam mais simples.
 - **0003 — PostgreSQL no Neon e deploy único.** O banco gerenciado persiste entre deploys e reinícios sem volume próprio, e os branches (`main`, `dev`, `test`) separam os ambientes. O backend serve o frontend: uma URL, nenhum CORS.
-- **0004 — Modelos gratuitos com API compatível com OpenAI, com principal e reserva.** O principal é o Gemini (Google AI Studio) e o reserva é o Groq; o ADR registra os nomes dos modelos escolhidos na configuração. Mantém o custo em zero, permite trocar provedor e modelo por variável de ambiente e dá continuidade quando o principal esgota o limite. Consequências: há limite de uso nos dois, a qualidade de tool calling varia, e por isso existem as validações V1 a V6, o retry e a troca para o reserva (6.2 e 6.5) e o rate limit (7.4).
+- **0004 — Modelos gratuitos com API compatível com OpenAI, com principal e reserva.** O principal é o Gemini (Google AI Studio, `gemini-3.1-flash-lite`) e o reserva é o Groq (`openai/gpt-oss-120b`), os dois testados com tool calling em duas rodadas (`scripts/teste-tool-calling.mjs`); o `llama-3.3-70b-versatile` deu 404 na conta e o `llama-3.1-8b-instant` não está disponível nela. Mantém o custo em zero, permite trocar provedor e modelo por variável de ambiente e dá continuidade quando o principal esgota o limite. Consequências: há limite de uso nos dois, a qualidade de tool calling varia, e por isso existem as validações V1 a V6, o retry e a troca para o reserva (6.2 e 6.5) e o rate limit (7.4).
 
 ---
 
