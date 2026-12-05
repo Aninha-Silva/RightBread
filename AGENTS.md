@@ -10,16 +10,16 @@ Critérios de aceite: `specs/previsao-estoque.md`. Decisões de arquitetura: `do
 | --- | --- |
 | `npm ci` | Instala as dependências exatas do `package-lock.json` (também usado no CI) |
 | `npm install` | Instala as dependências |
-| `npm run dev` | Backend na porta 3000 e frontend na 5173 (hoje, scripts mínimos que só avisam que não há código) |
-| `npm run build` / `npm start` | Gera o frontend e sobe o servidor único (hoje, scripts mínimos) |
+| `npm run dev` | Backend (tsx watch) na porta 3000 e frontend (Vite) na 5173; o Vite repassa as rotas da API ao backend |
+| `npm run build` / `npm start` | Gera o `frontend/dist` e sobe o servidor único, que serve a API e o frontend gerado |
 | `npm run lint` | ESLint (`eslint.config.js` único para os dois workspaces) |
 | `npm run typecheck` | `tsc --noEmit` (`tsconfig.json` único) |
-| `npm test` | Vitest em `tests/` (unidade e integração) |
-| `npm run test:e2e` | Playwright em `e2e/` (`LLM_PROVIDER=fake`) |
+| `npm test` | Vitest em `tests/` (unidade e integração); exige `TEST_DATABASE_URL` e migra o banco de teste sozinho |
+| `npm run test:e2e` | Playwright em `e2e/` (`LLM_PROVIDER=fake`); sobe backend e frontend contra o banco de teste |
 | `npm run evals` | Vitest em `evals/` (hoje só o teste `infra: smoke`; as 7 evals chegam nos PRs seguintes) |
-| `npm run db:migrate` / `npm run db:seed` | Migrações e seed (hoje, scripts mínimos) |
+| `npm run db:migrate` / `npm run db:seed` | Migrações (idempotentes, em `backend/db/migrations/`) e seed (só insere se `produtos` estiver vazia); leem `DATABASE_URL` |
 
-Os scripts de `dev`, `build`, `start`, `db:migrate` e `db:seed` são placeholders que funcionam e não quebram; ganham código real conforme os PRs seguintes. Os três diretórios de teste têm um teste `infra: smoke` que não cobre critério. Husky roda `npm run lint && npm run typecheck` no `pre-commit` e `commitlint` no `commit-msg`; o CI (`.github/workflows/ci.yml`) tem os jobs `quality`, `test`, `e2e`, `evals` e `security`.
+Hoje só `evals/` ainda tem apenas o teste `infra: smoke` (não cobre critério); `tests/` e `e2e/` cobrem C1, C2 e C8. Os testes e o e2e usam só `TEST_DATABASE_URL` e se recusam a rodar se ela for igual a `DATABASE_URL`. Husky roda `npm run lint && npm run typecheck` no `pre-commit` e `commitlint` no `commit-msg`; o CI (`.github/workflows/ci.yml`) tem os jobs `quality`, `test`, `e2e`, `evals` e `security`.
 
 Teste de tool calling dos provedores de LLM (Gemini principal, Groq reserva), sem dependências, com as chaves vindas do ambiente:
 
