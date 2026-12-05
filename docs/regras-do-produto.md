@@ -499,7 +499,7 @@ projeto/
 
 ## 11. Harness e CI
 
-- **Husky:** `pre-commit` roda `npm run lint && npm run typecheck`; `commit-msg` roda `commitlint --edit` com `@commitlint/config-conventional`. O CI repete a checagem do commitlint nos commits do PR para pegar `--no-verify`.
+- **Husky:** `pre-commit` roda `npm run lint && npm run typecheck`; `commit-msg` roda `commitlint --edit` com `@commitlint/config-conventional`. O CI repete a checagem do commitlint nos commits do PR para pegar `--no-verify`. O commitlint roda **só em pull request**, não em push na `main`: a `main` protegida não recebe push direto, então todo commit chega por PR, que já valida todos os commits; as mensagens de merge do GitHub são ignoradas pelo commitlint por padrão.
 - **CI** (`.github/workflows/ci.yml`, em todo PR e em push na `main`): jobs `quality` (lint, type check, commitlint), `test`, `e2e`, `evals` e `security` (`gitleaks` e `npm audit --audit-level=high`). Os jobs com banco usam um Postgres 16 como container de serviço.
 - **Agente de revisão:** CodeRabbit, instalado como GitHub App no repositório público, configurado em `.coderabbit.yaml` para exigir: critério C# citado, teste para o código novo e nenhum segredo. Alternativa: Claude Code Action.
 - **Main protegida:** regra para a `main` exigindo PR e os checks `quality`, `test`, `e2e`, `evals` e `security` verdes, valendo também para administradores. Sem exigência de aprovação de revisor, porque o projeto é solo e ninguém aprova o próprio PR. Não há push direto.
