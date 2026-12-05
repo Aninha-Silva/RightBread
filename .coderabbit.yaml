@@ -12,6 +12,7 @@ reviews:
         1. Critério C# citado: o título ou a descrição cita um critério C# de specs/previsao-estoque.md, ou diz que é infraestrutura. Sem isso, peça a correção.
         2. Teste para o código novo: todo código novo de comportamento tem teste, e o título do teste cita o ID do critério (ex.: "C2: salva vendas do dia"). Código de infraestrutura pode usar testes "infra: smoke".
         3. Nenhum segredo: aponte qualquer chave de API, string de conexão (postgres://), token, .env ou valor real em arquivo versionado, log, issue ou PR. A chave do LLM existe só no backend.
+           Exceção única: em .github/workflows/ci.yml, a TEST_DATABASE_URL (postgres://postgres:postgres@localhost:5432/paocerto_test) é a credencial do container Postgres efêmero do job, definida uma vez no bloco env do topo; não é segredo e não deve ser apontada. A proibição continua valendo para qualquer outra string de conexão, em qualquer outro arquivo ou valor.
     - path: 'backend/agent/tools/**'
       instructions: |
         Cada tool deve ter nome, description, schema Zod de entrada e schema Zod de saída (skill revisar-schema-tool).

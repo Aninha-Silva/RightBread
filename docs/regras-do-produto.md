@@ -503,6 +503,7 @@ projeto/
 - **CI** (`.github/workflows/ci.yml`, em todo PR e em push na `main`): jobs `quality` (lint, type check, commitlint), `test`, `e2e`, `evals` e `security` (`gitleaks` e `npm audit --audit-level=high`). Os jobs com banco usam um Postgres 16 como container de serviço.
 - **Agente de revisão:** CodeRabbit, instalado como GitHub App no repositório público, configurado em `.coderabbit.yaml` para exigir: critério C# citado, teste para o código novo e nenhum segredo. Alternativa: Claude Code Action.
 - **Main protegida:** regra para a `main` exigindo PR e os checks `quality`, `test`, `e2e`, `evals` e `security` verdes, valendo também para administradores. Sem exigência de aprovação de revisor, porque o projeto é solo e ninguém aprova o próprio PR. Não há push direto.
+- **Credencial do Postgres no CI:** a `TEST_DATABASE_URL` do `ci.yml` (`postgres://postgres:postgres@localhost:5432/paocerto_test`) é a credencial do container Postgres efêmero do job, não um segredo; fica uma única vez em um bloco `env:` no topo do workflow, e o `.coderabbit.yaml` tem uma exceção explícita só para essa string. Qualquer outra string de conexão continua proibida em arquivo versionado.
 - **Template de PR** (`.github/pull_request_template.md`): critério C#, o que mudou, como testar, uso da skill e do subagent.
 - **Segredos:** seção 7.6.
 
