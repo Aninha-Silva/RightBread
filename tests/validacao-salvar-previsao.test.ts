@@ -118,6 +118,13 @@ describe('C9: V5, sinal do efeito', () => {
     expect(await salvarPrevisaoTool.executar(args(doisItens(20, 20)), await comConsulta({ efeito: 'reduz' }))).toMatchObject({ status: 'pendente' });
   });
 
+  test('C9: soma igual à base é aceita nos dois sentidos, porque a RN5 diz "maior ou igual" e "menor ou igual"', async () => {
+    expect(await salvarPrevisaoTool.executar(args(doisItens(70, 70)), await comConsulta({ efeito: 'aumenta' }))).toMatchObject({ status: 'pendente' });
+    await limparTabelas(pool);
+    ({ produtos } = await criarHistorico(pool));
+    expect(await salvarPrevisaoTool.executar(args(doisItens(70, 70)), await comConsulta({ efeito: 'reduz' }))).toMatchObject({ status: 'pendente' });
+  });
+
   test('C9: efeito nenhum aceita qualquer variação dentro do teto', async () => {
     expect(await salvarPrevisaoTool.executar(args(doisItens(20, 200)), await comConsulta())).toMatchObject({ status: 'pendente' });
   });
