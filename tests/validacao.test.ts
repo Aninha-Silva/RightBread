@@ -2,10 +2,11 @@ import request from 'supertest';
 import type pg from 'pg';
 import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { criarApp } from '../backend/app';
-import { contarLinhas, criarProduto, limparTabelas, poolDeTeste } from './helpers/banco';
+import { criarLlmFake } from '../backend/agent/llm/fake';
+import { criarRegistroEmMemoria } from './helpers/agente';
+import { contarLinhas, contarPrevisoes, criarProduto, limparTabelas, poolDeTeste } from './helpers/banco';
 
 // C8: dado inválido responde 422 (codigo "validacao") e não grava nada.
-// Evento com mais de 200 caracteres e percentual fora da faixa serão cobertos aqui quando o POST /previsao existir.
 
 // 2026-12-05 12:00 em São Paulo.
 const AGORA = new Date('2026-12-05T15:00:00Z');
@@ -155,5 +156,69 @@ describe('POST /vendas', () => {
   test('C8: corpo ausente responde 422 e não grava', async () => {
     await esperar422(await request(app).post('/vendas'));
     expect(await contarLinhas(pool)).toEqual({ produtos: 1, vendas: 0 });
+  });
+});
+
+describe('POST /previsao', () => {
+  let criacoesDoLlm: number;
+  let appPrevisao: ReturnType<typeof criarApp>;
+
+  beforeEach(() => {
+    criacoesDoLlm = 0;
+    appPrevisao = criarApp(pool, {
+      agora: () => AGORA,
+      registro: criarRegistroEmMemoria(),
+      criarLlm: () => {
+        criacoesDoLlm += 1;
+        return criarLlmFake([]);
+      },
+    });
+  });
+
+  const enviar = (evento: unknown) => request(appPrevisao).post('/previsao').send({ evento });
+
+  test.each([
+    ['evento com 201 caracteres', { descricao: 'a'.repeat(201), efeito: 'nenhum' }],
+    ['descrição que não é texto', { descricao: 123 }],
+    ['efeito desconhecido', { efeito: 'dobra' }],
+    ['aumenta com percentual 201 (acima de 200)', { efeito: 'aumenta', percentual: 201 }],
+    ['aumenta com percentual 0', { efeito: 'aumenta', percentual: 0 }],
+    ['aumenta com percentual negativo', { efeito: 'aumenta', percentual: -5 }],
+    ['reduz com percentual 91 (acima de 90)', { efeito: 'reduz', percentual: 91 }],
+    ['reduz com percentual 0', { efeito: 'reduz', percentual: 0 }],
+    ['percentual não inteiro', { efeito: 'aumenta', percentual: 15.5 }],
+    ['percentual como texto', { efeito: 'aumenta', percentual: '15' }],
+    ['percentual com efeito nenhum', { efeito: 'nenhum', percentual: 10 }],
+    ['percentual sem efeito (padrão nenhum)', { percentual: 10 }],
+    ['evento que não é objeto', 'Páscoa'],
+  ])('C8: %s responde 422 e não grava nem chama o LLM', async (_descricao, evento) => {
+    await esperar422(await enviar(evento));
+    expect(await contarPrevisoes(pool)).toEqual({ previsoes: 0, itens: 0 });
+    expect(criacoesDoLlm).toBe(0);
+  });
+
+  test('C8: o erro de campo do evento vem junto do nome do campo', async () => {
+    const resposta = await enviar({ descricao: 'a'.repeat(201), efeito: 'reduz', percentual: 91 });
+    await esperar422(resposta);
+    expect(Object.keys(resposta.body.erro.campos).sort()).toEqual(['evento.descricao', 'evento.percentual']);
+    expect(resposta.body.erro.campos['evento.descricao']).toMatch(/200 caracteres/);
+  });
+
+  test('C8: corpo que não é objeto responde 422', async () => {
+    await esperar422(await request(appPrevisao).post('/previsao').send([1, 2]));
+  });
+
+  test.each([
+    ['descrição de exatamente 200 caracteres', { descricao: 'a'.repeat(200) }],
+    ['aumenta 200%', { efeito: 'aumenta', percentual: 200 }],
+    ['reduz 90%', { efeito: 'reduz', percentual: 90 }],
+    ['aumenta 1%', { efeito: 'aumenta', percentual: 1 }],
+    ['aumenta sem percentual', { efeito: 'aumenta' }],
+    ['evento ausente', undefined],
+  ])('C8: %s passa na validação (e só então esbarra na falta de histórico)', async (_descricao, evento) => {
+    const resposta = await enviar(evento);
+    expect(resposta.status).toBe(422);
+    expect(resposta.body.erro.codigo).toBe('historico_insuficiente');
+    expect(criacoesDoLlm).toBe(0);
   });
 });

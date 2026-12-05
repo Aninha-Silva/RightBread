@@ -1,5 +1,4 @@
 -- Catálogo e vendas (seção 3 de docs/regras-do-produto.md).
--- previsoes e previsao_itens entram em migrações futuras.
 
 create table produtos (
   id              serial primary key,

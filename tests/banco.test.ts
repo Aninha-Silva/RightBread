@@ -34,7 +34,7 @@ describe('migração e seed', () => {
   test('infra: db:migrate é idempotente e registra em schema_migrations', async () => {
     expect(await migrar(pool)).toEqual([]);
     const { rows } = await pool.query<{ nome: string }>('select nome from schema_migrations order by nome');
-    expect(rows.map((r) => r.nome)).toEqual(['001_catalogo-e-vendas.sql']);
+    expect(rows.map((r) => r.nome)).toEqual(['001_catalogo-e-vendas.sql', '002_previsoes.sql']);
   });
 
   test('infra: db:seed insere 6 produtos e 45 dias de vendas quando produtos está vazia', async () => {

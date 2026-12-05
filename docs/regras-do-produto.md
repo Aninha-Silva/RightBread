@@ -212,11 +212,13 @@ limite atingido => erro controlado, nada gravado
 
 O caminho normal usa 2 iterações (consulta, depois salva); as 4 restantes são folga para correções.
 
+Se uma resposta do modelo trouxer mais de uma tool call, todas são processadas na ordem e todas geram linha de log (6.8). Depois de um `salvar_previsao` bem-sucedido, as chamadas seguintes da mesma resposta não são executadas (para não gravar uma segunda previsão nem falhar depois de salvar): cada uma é registrada no log com status `erro` e o resultado `{ erro: "..." }`, e a execução termina ao fim da resposta.
+
 Há três tipos de erro, cada um com seu tratamento:
 
 - **Validação** (itens inválidos, produto faltando, acima do teto, variação fora do percentual): volta ao modelo como resultado da tool, que corrige.
 - **Infraestrutura** (banco fora do ar ao salvar ou consultar): não volta ao modelo. O log registra, o usuário recebe "Não foi possível salvar a previsão. Tente novamente." (HTTP 503 com JSON de erro) e o processo continua de pé.
-- **Provedor de LLM** (limite de uso 429, erro 5xx, tempo esgotado de 30 s por chamada): o cliente tenta de novo no provedor principal até 3 vezes, com espera de 2 s, 4 s e 8 s. Se persistir e houver provedor reserva configurado, passa para ele (seção 6.5) e repete a mesma regra. Essas tentativas não contam como iterações do loop. Se o principal e o reserva falharem, o usuário recebe "O serviço de previsão está indisponível no momento. Tente novamente em alguns minutos." (HTTP 503) e nada é gravado.
+- **Provedor de LLM** (limite de uso 429, erro 5xx, tempo esgotado de 30 s por chamada): o cliente tenta de novo no provedor principal até 3 vezes, com espera de 2 s, 4 s e 8 s. Se persistir e houver provedor reserva configurado, passa para ele (seção 6.5) e repete a mesma regra. Essas tentativas não contam como iterações do loop. Erros não recuperáveis do provedor principal (por exemplo 400, 401, 403 e 404: chave inválida, modelo inexistente, requisição recusada) não têm retry: o cliente passa direto para o reserva, sem espera, e o reserva fica ativo até o fim da execução. O reserva segue a mesma regra: erro não recuperável nele também não tem retry. Se o principal e o reserva falharem, de qualquer forma, o usuário recebe "O serviço de previsão está indisponível no momento. Tente novamente em alguns minutos." (HTTP 503) e nada é gravado.
 
 ### 6.3 Validações de `salvar_previsao`
 
@@ -240,6 +242,7 @@ Os argumentos de `salvar_previsao` são o ponto em que a resposta do modelo vira
 - O cliente fala com o provedor por uma interface `LlmClient`, com duas implementações: `openai-compatible` (API Chat Completions com tool calling, usada com um modelo gratuito) e `fake` (respostas roteirizadas, sem rede e sem custo, usada em e2e e evals determinísticos).
 - Provedor e modelo mudam só por variáveis de ambiente, sem alterar código. Qualquer provedor que exponha uma API compatível com a Chat Completions da OpenAI e suporte tool calling serve.
 - **Mapa de padrões por host** em `backend/agent/llm/defaults.ts`: `generativelanguage.googleapis.com` → `gemini-3.1-flash-lite` + `GEMINI_API_KEY`; `groq.com` → `openai/gpt-oss-120b` + `GROQ_API_KEY`. `LLM_BASE_URL` é o principal e `LLM_FALLBACK_BASE_URL` o reserva (opcional). `LLM_MODEL`, `LLM_API_KEY`, `LLM_FALLBACK_MODEL` e `LLM_FALLBACK_API_KEY` são sobrescritas opcionais; host desconhecido exige as três do respectivo provedor (base URL, modelo e chave). `LLM_PROVIDER` é opcional, com padrão `openai-compatible`, e só testes e CI usam `fake`.
+- **HTTPS obrigatório:** a base URL do principal e a do reserva precisam usar `https`, porque a chave segue no cabeçalho `Authorization`. `http` só vale para `localhost`, `127.0.0.1` e `[::1]` (modelo local em desenvolvimento); qualquer outro `http` é erro de configuração.
 - **Reenvio de `tool_calls`:** o cliente reenvia as `tool_calls` do assistente exatamente como recebidas, inclusive campos extras como `extra_content`, porque o Gemini 3 exige as assinaturas de raciocínio de volta.
 - O modelo é gratuito e tem limite de uso. Por isso o `POST /previsao` tem rate limit próprio (seção 7.4) e os testes e evals que usam o provedor real rodam em sequência, com poucas chamadas.
 - **Principal e reserva:** um `RouterLlmClient` envolve dois `LlmClient` configurados por variáveis de ambiente (`LLM_*` para o principal e `LLM_FALLBACK_*` para o reserva, resolvidos pelo mapa de padrões acima). Sem `LLM_FALLBACK_BASE_URL`, não há reserva. No padrão, o principal é o Gemini e o reserva é o Groq.
