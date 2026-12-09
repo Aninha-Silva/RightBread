@@ -78,13 +78,15 @@ export async function gerarPrevisaoLive(pool: pg.Pool, evento: Evento): Promise<
   return { status: resposta.status, corpo: resposta.body, itens, registro };
 }
 
-// Regras da justificativa (prompts, seção 6.6): cita a base do produto e não traz valores em reais, que são do código
-// (RN8). O teto de 200 caracteres já é garantido pela V2.
+// Regras da justificativa (prompts, seção 6.6): cita a base do produto em algarismos (o prompt pede assim) e não traz
+// valores em dinheiro, que são do código (RN8). Só valor monetário reprova ("R$ 5", "30 reais"); a palavra "reais"
+// sem número ("vendas reais") é aceita. O teto de 200 caracteres já é garantido pela V2.
+const VALOR_EM_DINHEIRO = /R\$\s*\d|\d[\d.,]*\s*reais\b/i;
 export function esperarJustificativasNoFormato(itens: ItemSalvo[]): void {
   for (const item of itens) {
     const texto = item.justificativa ?? '';
     expect(texto, `produto ${item.produto_id}: a justificativa deve citar a base ${item.base_semana}`).toContain(String(item.base_semana));
-    expect(texto, `produto ${item.produto_id}: a justificativa não deve trazer valores em reais`).not.toMatch(/R\$|reais/i);
+    expect(texto, `produto ${item.produto_id}: a justificativa não deve trazer valores em reais`).not.toMatch(VALOR_EM_DINHEIRO);
   }
 }
 
