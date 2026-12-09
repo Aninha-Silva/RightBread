@@ -13,11 +13,24 @@ export function rotasPrevisoes(pool: pg.Pool): Router {
   rotas.patch('/previsoes/:id/aprovar', async (req, res) => {
     const { id } = validar(z.object({ id: idPrevisaoSchema }), req.params);
 
-    // Transação com a linha travada (`for update`):
-    // - pendente: vira aprovado;
-    // - já aprovada: nada é escrito (RN11), a linha não ganha nova versão;
-    // - aprovações simultâneas: a segunda espera a trava da primeira, lê a linha já aprovada e também responde 200;
-    // - id ausente: 404.
+    // Pendente: transação com a linha travada (`for update`):
+    // - ainda pendente: vira aprovado;
+    // - aprovada por outra requisição no meio tempo: nada é escrito (RN11), a linha não ganha nova versão;
+    // - aprovações simultâneas: a segunda espera a trava da primeira, lê a linha já aprovada e também responde 200.
+    // Caminho rápido, sem trava: previsão já aprovada responde 200 sem tocar na linha; id ausente responde 404.
+    let atual: { status: string } | undefined;
+    try {
+      ({ rows: [atual] } = await pool.query<{ status: string }>('select status from previsoes where id = $1', [id]));
+    } catch (erro) {
+      console.error('falha ao aprovar a previsão:', erro instanceof Error ? erro.message : String(erro));
+      throw new ErroApi('servico_indisponivel', MENSAGEM_ERRO_INFRA);
+    }
+    if (!atual) throw new ErroApi('nao_encontrado', 'Previsão não encontrada.');
+    if (atual.status === 'aprovado') {
+      res.json({ previsao_id: id, status: 'aprovado' });
+      return;
+    }
+
     let encontrada: boolean;
     const client = await pool.connect().catch((erro: unknown) => {
       console.error('falha ao aprovar a previsão:', erro instanceof Error ? erro.message : String(erro));
