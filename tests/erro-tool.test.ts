@@ -104,7 +104,8 @@ describe('C11: erro de infraestrutura', () => {
     falhando = false;
     const sucesso = await pedir(app);
     expect(sucesso.status).toBe(200);
-    expect(sucesso.body).toEqual({ previsao_id: expect.any(Number), semana_alvo: '2026-W50', status: 'pendente' });
+    expect(sucesso.body).toMatchObject({ previsao_id: expect.any(Number), semana_alvo: '2026-W50', status: 'pendente' });
+    expect(sucesso.body.itens).toHaveLength(produtos.length);
     expect(await contarPrevisoes(pool)).toEqual({ previsoes: 1, itens: produtos.length });
     expect(registro.resumos.map((r) => r.status)).toEqual(['erro_infra', 'ok']);
   });
