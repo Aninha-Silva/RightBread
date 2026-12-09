@@ -357,7 +357,7 @@ describe('log do agente (seção 6.8)', () => {
 });
 
 describe('POST /previsao: resposta', () => {
-  test('infra: a resposta traz só previsao_id, semana_alvo e status (os números reais são do PR 4) e a previsão fica pendente', async () => {
+  test('C4: a resposta segue a seção 7.2 e a previsão fica pendente', async () => {
     const { produtos } = await criarHistorico(pool);
     const app = appComLlm(pool, () =>
       criarLlmFake([
@@ -368,7 +368,7 @@ describe('POST /previsao: resposta', () => {
     const resposta = await request(app).post('/previsao').send({ evento: { descricao: 'Páscoa', efeito: 'aumenta', percentual: 15 } });
 
     expect(resposta.status).toBe(200);
-    expect(Object.keys(resposta.body).sort()).toEqual(['previsao_id', 'semana_alvo', 'status']);
+    expect(Object.keys(resposta.body).sort()).toEqual(['confianca_geral', 'evento', 'itens', 'previsao_id', 'semana_alvo', 'status', 'totais']);
     expect(resposta.body).toMatchObject({ semana_alvo: '2026-W50', status: 'pendente' });
     const { rows } = await pool.query('select status, evento_percentual from previsoes where id = $1', [resposta.body.previsao_id]);
     expect(rows).toEqual([{ status: 'pendente', evento_percentual: 15 }]);
