@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { criarApp } from '../backend/app';
 import { criarLlmFake } from '../backend/agent/llm/fake';
+import { MENSAGEM_ERRO_INFRA } from '../backend/agent/loop';
 import { AGORA, criarRegistroEmMemoria } from './helpers/agente';
 import { limparTabelas, poolComFalha, poolDeTeste } from './helpers/banco';
 
@@ -98,7 +99,7 @@ describe('PATCH /previsoes/:id/aprovar', () => {
 
     const resposta = await request(servidor).patch(`/previsoes/${id}/aprovar`);
     expect(resposta.status).toBe(503);
-    expect(resposta.body.erro.codigo).toBe('servico_indisponivel');
+    expect(resposta.body).toEqual({ erro: { codigo: 'servico_indisponivel', mensagem: MENSAGEM_ERRO_INFRA } });
 
     falhar = false;
     const seguinte = await request(servidor).patch(`/previsoes/${id}/aprovar`);
