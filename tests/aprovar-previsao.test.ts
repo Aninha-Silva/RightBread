@@ -67,6 +67,17 @@ describe('PATCH /previsoes/:id/aprovar', () => {
     expect(depois.rows).toEqual(antes.rows);
   });
 
+  test('C6 (RN11): aprovações simultâneas da mesma previsão (clique duplo) respondem todas 200 aprovado', async () => {
+    const id = await criarPrevisao();
+    const servidor = app();
+
+    const respostas = await Promise.all(Array.from({ length: 5 }, () => request(servidor).patch(`/previsoes/${id}/aprovar`)));
+
+    expect(respostas.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    for (const r of respostas) expect(r.body).toEqual({ previsao_id: id, status: 'aprovado' });
+    expect(await lerStatus()).toEqual({ [id]: 'aprovado' });
+  });
+
   test('C6 (RN11): id inexistente responde 404 nao_encontrado', async () => {
     const resposta = await request(app()).patch('/previsoes/999/aprovar');
 

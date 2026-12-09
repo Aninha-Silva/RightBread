@@ -13,20 +13,12 @@ export function rotasPrevisoes(pool: pg.Pool): Router {
   rotas.patch('/previsoes/:id/aprovar', async (req, res) => {
     const { id } = validar(z.object({ id: idPrevisaoSchema }), req.params);
 
-    // Um único comando, com um único retrato do banco: aprova a pendente ou encontra a já aprovada (que fica
-    // intocada). Assim o sucesso só sai com uma aprovação de fato, nunca com uma linha que acabou de aparecer
-    // como `pendente` entre duas consultas; o que não existia nesse retrato vira 404.
+    // Um único update atômico: o 200 só sai se a linha foi de fato marcada como aprovada neste comando.
+    // Sem condição de status, duas aprovações simultâneas da mesma previsão respondem 200 (a segunda espera o lock
+    // da primeira e reaplica o mesmo valor), e a já aprovada mantém os mesmos dados (RN11). Id ausente vira 404.
     let previsao: { id: number } | undefined;
     try {
-      const { rows } = await pool.query<{ id: number }>(
-        `with aprovada as (
-           update previsoes set status = 'aprovado' where id = $1 and status = 'pendente' returning id
-         )
-         select id from aprovada
-         union all
-         select id from previsoes where id = $1 and status = 'aprovado' and not exists (select 1 from aprovada)`,
-        [id],
-      );
+      const { rows } = await pool.query<{ id: number }>("update previsoes set status = 'aprovado' where id = $1 returning id", [id]);
       previsao = rows[0];
     } catch (erro) {
       // C11: falha de banco ao gravar vira 503 com a mensagem controlada, e o processo segue atendendo.
