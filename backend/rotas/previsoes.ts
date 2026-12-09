@@ -13,21 +13,33 @@ export function rotasPrevisoes(pool: pg.Pool): Router {
   rotas.patch('/previsoes/:id/aprovar', async (req, res) => {
     const { id } = validar(z.object({ id: idPrevisaoSchema }), req.params);
 
-    // Um único update atômico: o 200 só sai se a linha foi de fato marcada como aprovada neste comando.
-    // Sem condição de status, duas aprovações simultâneas da mesma previsão respondem 200 (a segunda espera o lock
-    // da primeira e reaplica o mesmo valor), e a já aprovada mantém os mesmos dados (RN11). Id ausente vira 404.
-    let previsao: { id: number } | undefined;
+    // Transação com a linha travada (`for update`):
+    // - pendente: vira aprovado;
+    // - já aprovada: nada é escrito (RN11), a linha não ganha nova versão;
+    // - aprovações simultâneas: a segunda espera a trava da primeira, lê a linha já aprovada e também responde 200;
+    // - id ausente: 404.
+    let encontrada: boolean;
+    const client = await pool.connect().catch((erro: unknown) => {
+      console.error('falha ao aprovar a previsão:', erro instanceof Error ? erro.message : String(erro));
+      throw new ErroApi('servico_indisponivel', MENSAGEM_ERRO_INFRA);
+    });
     try {
-      const { rows } = await pool.query<{ id: number }>("update previsoes set status = 'aprovado' where id = $1 returning id", [id]);
-      previsao = rows[0];
+      await client.query('begin');
+      const { rows } = await client.query<{ status: string }>('select status from previsoes where id = $1 for update', [id]);
+      encontrada = rows.length > 0;
+      if (rows[0]?.status === 'pendente') await client.query("update previsoes set status = 'aprovado' where id = $1", [id]);
+      await client.query('commit');
     } catch (erro) {
+      await client.query('rollback').catch(() => undefined);
       // C11: falha de banco ao gravar vira 503 com a mensagem controlada, e o processo segue atendendo.
       console.error('falha ao aprovar a previsão:', erro instanceof Error ? erro.message : String(erro));
       throw new ErroApi('servico_indisponivel', MENSAGEM_ERRO_INFRA);
+    } finally {
+      client.release();
     }
-    if (!previsao) throw new ErroApi('nao_encontrado', 'Previsão não encontrada.');
+    if (!encontrada) throw new ErroApi('nao_encontrado', 'Previsão não encontrada.');
 
-    res.json({ previsao_id: previsao.id, status: 'aprovado' });
+    res.json({ previsao_id: id, status: 'aprovado' });
   });
 
   return rotas;

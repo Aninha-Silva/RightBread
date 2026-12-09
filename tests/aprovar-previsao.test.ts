@@ -57,13 +57,15 @@ describe('PATCH /previsoes/:id/aprovar', () => {
 
   test('C6 (RN11): aprovar uma previsão já aprovada responde 200 sem alterar nada', async () => {
     const id = await criarPrevisao('aprovado');
-    const antes = await pool.query('select * from previsoes where id = $1', [id]);
+    // xmin muda a cada nova versão da linha: igual antes e depois prova que nada foi regravado.
+    const ler = () => pool.query('select xmin::text as versao, * from previsoes where id = $1', [id]);
+    const antes = await ler();
 
     const resposta = await request(app()).patch(`/previsoes/${id}/aprovar`);
 
     expect(resposta.status).toBe(200);
     expect(resposta.body).toEqual({ previsao_id: id, status: 'aprovado' });
-    const depois = await pool.query('select * from previsoes where id = $1', [id]);
+    const depois = await ler();
     expect(depois.rows).toEqual(antes.rows);
   });
 
