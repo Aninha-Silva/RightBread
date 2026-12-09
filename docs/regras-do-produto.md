@@ -313,6 +313,28 @@ TypeScript em tudo, em um monorepo com npm workspaces (`frontend`, `backend`).
 | `PATCH` | `/previsoes/:id/aprovar` | Muda o status para aprovado |
 | `GET` | `/health` | Verifica o processo e a conexão com o banco |
 
+Resposta de `GET /previsao/base` (não chama o LLM):
+
+```json
+{
+  "semana_alvo": "2026-W51",
+  "dias_com_registro": 30,
+  "historico_suficiente": true,
+  "itens": [{ "produto_id": 3, "produto": "Bolo de cenoura", "base_semana": 67 }],
+  "totais": { "base": 67 }
+}
+```
+
+| Campo | Tipo |
+| --- | --- |
+| `semana_alvo` | texto `AAAA-Www` (RN10) |
+| `dias_com_registro` | inteiro (RN3) |
+| `historico_suficiente` | booleano: verdadeiro com 7 ou mais dias com registro nos últimos 30 |
+| `itens[]` | `{ produto_id, produto, base_semana }`, com `base_semana` inteiro ≥ 1, só produtos com venda no período (RN4) |
+| `totais.base` | inteiro, soma das bases |
+
+Com histórico insuficiente, responde 200 com `historico_suficiente: false`; a recusa com 422 `historico_insuficiente` acontece só no `POST /previsao`. Sem vendas: `itens: []` e `totais.base: 0`. Banco fora do ar: 503 `servico_indisponivel` com a mensagem do C11.
+
 Resposta de `POST /previsao`:
 
 ```json
@@ -332,12 +354,35 @@ Resposta de `POST /previsao`:
       "variacao_percentual": 15,
       "custo_estimado": 385.00,
       "receita_potencial": 1155.00,
-      "justificativa": "Média de 67 por semana; evento com alta de 15%."
+      "justificativa": "Base 67; mais procura na Páscoa."
     }
   ],
   "totais": { "base": 67, "sugerido": 77, "variacao_unidades": 10, "variacao_percentual": 15, "custo_estimado": 385.00, "receita_potencial": 1155.00 }
 }
 ```
+
+| Campo | Tipo |
+| --- | --- |
+| `evento` | `{ descricao: texto \| null, efeito: "nenhum" \| "aumenta" \| "reduz", percentual: inteiro \| null }` |
+| `confianca_geral` | `"baixa" \| "media" \| "alta" \| null` (o agente sempre envia; `null` só se a coluna estiver vazia) |
+| `variacao_unidades` | inteiro com sinal |
+| `variacao_percentual` | inteiro com sinal, arredondado com o meio para longe do zero (RN8) |
+| `custo_estimado`, `receita_potencial` | número em reais com até 2 casas (calculado em centavos, exato) |
+| `totais.variacao_percentual` | calculado pelos totais de base e de sugerido, não pela média das linhas |
+
+Resposta de `PATCH /previsoes/:id/aprovar` (sem corpo na requisição):
+
+```json
+{ "previsao_id": 12, "status": "aprovado" }
+```
+
+| Situação | Resposta |
+| --- | --- |
+| Previsão pendente | 200 `{ previsao_id, status: "aprovado" }` |
+| Previsão já aprovada | 200 com o mesmo corpo, sem alterar nada (RN11) |
+| Id inexistente | 404 `nao_encontrado` ("Previsão não encontrada.") |
+| Id que não é inteiro positivo (`abc`, `0`, `-1`, `1.5`, `01`, acima de 2147483647) | 422 `validacao`, com `erro.campos.id` |
+| Banco fora do ar | 503 `servico_indisponivel`, com a mensagem do C11 |
 
 ### 7.3 Formato de erro
 
