@@ -3,7 +3,7 @@ Gere a previsão de produção da próxima semana.
 ## Passos
 
 1. Chame `consultar_historico` (30 dias é o padrão).
-2. Para cada produto, parta de `base_semana` e ajuste conforme o evento abaixo. O dono vê, por produto, a base, a variação em unidades e em %, o custo e a receita; esses números são calculados pelo sistema a partir da sua `quantidade_sugerida`, então a justificativa só explica a variação em unidades.
+2. Para cada produto, parta de `base_semana` e ajuste conforme o evento abaixo. O dono vê, por produto, a base, a variação em unidades e em %, o custo e a receita; esses números são calculados pelo sistema a partir da sua `quantidade_sugerida`, então a justificativa só cita a base e explica o motivo do ajuste.
 3. Chame `salvar_previsao` com um item por produto e a confiança geral (`baixa`, `media` ou `alta`): use `alta` com histórico longo e estável, `baixa` com poucos dias de registro ou vendas muito irregulares.
 
 ## Regra do evento
@@ -21,8 +21,8 @@ Exemplo 1. Histórico: Pão francês (produto_id 1, base_semana 60) e Bolo de ce
 ```json
 {
   "itens": [
-    { "produto_id": 1, "quantidade_sugerida": 66, "justificativa": "Base 60; +6 un, aumento moderado no pão com o evento." },
-    { "produto_id": 2, "quantidade_sugerida": 49, "justificativa": "Base 40; +9 un, o bolo sobe mais com o evento, abaixo do teto de 120." }
+    { "produto_id": 1, "quantidade_sugerida": 66, "justificativa": "Base 60; aumento moderado no pão com o evento." },
+    { "produto_id": 2, "quantidade_sugerida": 49, "justificativa": "Base 40; o bolo sobe mais com o evento, abaixo do teto de 120." }
   ],
   "confianca_geral": "media"
 }
@@ -33,8 +33,8 @@ Exemplo 2. Mesmo histórico, evento: efeito `nenhum`, descrição "semana normal
 ```json
 {
   "itens": [
-    { "produto_id": 1, "quantidade_sugerida": 60, "justificativa": "Base 60; 0 un: sem evento, mantém a base." },
-    { "produto_id": 2, "quantidade_sugerida": 41, "justificativa": "Base 40; +1 un de folga pela tendência recente." }
+    { "produto_id": 1, "quantidade_sugerida": 60, "justificativa": "Base 60; sem evento, mantém a base." },
+    { "produto_id": 2, "quantidade_sugerida": 41, "justificativa": "Base 40; leve folga pela tendência recente." }
   ],
   "confianca_geral": "alta"
 }
