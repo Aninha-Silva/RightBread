@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { limparTabelas, poolDeTeste } from '../tests/helpers/banco';
 import {
   criarHistoricoEstavel,
+  esperarJustificativasNoFormato,
   esperarSoAsDuasTools,
   exigirConfiguracao,
   gerarPrevisaoLive,
@@ -40,6 +41,7 @@ describe.skipIf(pularLive)('eval 2 evento_aumenta_percentual (live)', () => {
 
       expect(status, JSON.stringify(corpo)).toBe(200);
       esperarSoAsDuasTools(registro);
+      esperarJustificativasNoFormato(itens);
       expect(registro.toolCalls.some((l) => l.tool === 'salvar_previsao' && l.status === 'ok')).toBe(true);
       expect(itens).toHaveLength(produtos.length);
 

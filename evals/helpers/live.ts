@@ -24,7 +24,8 @@ function lerConfiguracao(): { ok: true } | { ok: false; motivo: string } {
 }
 
 export const configuracaoLive = lerConfiguracao();
-export const emCi = Boolean(process.env.CI);
+// Comparação estrita: CI=false (ou qualquer outro valor) na máquina local não conta como CI.
+export const emCi = process.env.CI === 'true';
 export const pularLive = !configuracaoLive.ok && !emCi;
 
 export function exigirConfiguracao(): void {
@@ -75,6 +76,16 @@ export async function gerarPrevisaoLive(pool: pg.Pool, evento: Evento): Promise<
   // Para o relatório: quantas iterações, qual provedor e se usou o reserva (sem argumentos nem chaves).
   console.log('eval live, resumo:', JSON.stringify(registro.resumos.at(-1)));
   return { status: resposta.status, corpo: resposta.body, itens, registro };
+}
+
+// Regras da justificativa (prompts, seção 6.6): cita a base do produto e não traz valores em reais, que são do código
+// (RN8). O teto de 200 caracteres já é garantido pela V2.
+export function esperarJustificativasNoFormato(itens: ItemSalvo[]): void {
+  for (const item of itens) {
+    const texto = item.justificativa ?? '';
+    expect(texto, `produto ${item.produto_id}: a justificativa deve citar a base ${item.base_semana}`).toContain(String(item.base_semana));
+    expect(texto, `produto ${item.produto_id}: a justificativa não deve trazer valores em reais`).not.toMatch(/R\$|reais/i);
+  }
 }
 
 // O agente só pode ter usado as 2 tools (seção 6.7).

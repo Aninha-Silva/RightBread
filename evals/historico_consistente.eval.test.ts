@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { limparTabelas, poolDeTeste } from '../tests/helpers/banco';
 import {
   criarHistoricoEstavel,
+  esperarJustificativasNoFormato,
   esperarSoAsDuasTools,
   exigirConfiguracao,
   gerarPrevisaoLive,
@@ -35,6 +36,7 @@ describe.skipIf(pularLive)('eval 1 historico_consistente (live)', () => {
 
       expect(status, JSON.stringify(corpo)).toBe(200);
       esperarSoAsDuasTools(registro);
+      esperarJustificativasNoFormato(itens);
       expect(registro.toolCalls.some((l) => l.tool === 'consultar_historico' && l.status === 'ok')).toBe(true);
       expect(itens.map((i) => i.produto_id)).toEqual(produtos.map((p) => p.id));
       for (const produto of produtos) {
