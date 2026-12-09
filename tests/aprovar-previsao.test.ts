@@ -104,6 +104,33 @@ describe('PATCH /previsoes/:id/aprovar', () => {
     },
   );
 
+  test('C11: conexão que cai no meio da aprovação responde 503 sem derrubar o processo, e a seguinte funciona', async () => {
+    const id = await criarPrevisao();
+    const poolProprio = poolDeTeste();
+    let derrubar = true;
+    // Na primeira vez que a rota pega um cliente, a conexão TCP é destruída logo depois (como uma queda de rede).
+    poolProprio.on('acquire', (client) => {
+      if (!derrubar) return;
+      derrubar = false;
+      setImmediate(() => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy());
+    });
+    const servidor = app(poolProprio);
+
+    try {
+      const resposta = await request(servidor).patch(`/previsoes/${id}/aprovar`);
+      expect(resposta.status).toBe(503);
+      expect(resposta.body).toEqual({ erro: { codigo: 'servico_indisponivel', mensagem: MENSAGEM_ERRO_INFRA } });
+      expect(await lerStatus()).toEqual({ [id]: 'pendente' });
+
+      // O cliente quebrado foi descartado; a próxima aprovação usa uma conexão nova.
+      const seguinte = await request(servidor).patch(`/previsoes/${id}/aprovar`);
+      expect(seguinte.status).toBe(200);
+      expect(await lerStatus()).toEqual({ [id]: 'aprovado' });
+    } finally {
+      await poolProprio.end();
+    }
+  });
+
   test('C11: banco fora do ar responde 503 controlado e o processo segue atendendo', async () => {
     const id = await criarPrevisao();
     let falhar = true;
