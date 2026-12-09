@@ -79,9 +79,9 @@ export async function gerarPrevisaoLive(pool: pg.Pool, evento: Evento): Promise<
 }
 
 // Regras da justificativa (prompts, seção 6.6): cita a base do produto em algarismos (o prompt pede assim) e não traz
-// valores em dinheiro, que são do código (RN8). Só valor monetário reprova ("R$ 5", "30 reais"); a palavra "reais"
-// sem número ("vendas reais") é aceita. O teto de 200 caracteres já é garantido pela V2.
-const VALOR_EM_DINHEIRO = /R\$\s*\d|\d[\d.,]*\s*reais\b/i;
+// valores em dinheiro, que são do código (RN8). Reprova "R$", número seguido de "reais" e menção a custo, receita,
+// lucro ou faturamento (inclusive por extenso); "vendas reais" é aceita. O teto de 200 caracteres já é garantido pela V2.
+export const VALOR_EM_DINHEIRO = /R\$|\d[\d.,]*\s*reais\b|\b(?:custo|receita|lucro|faturamento)\b/i;
 export function esperarJustificativasNoFormato(itens: ItemSalvo[]): void {
   for (const item of itens) {
     const texto = item.justificativa ?? '';
