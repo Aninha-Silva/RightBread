@@ -256,6 +256,7 @@ Os argumentos de `salvar_previsao` são o ponto em que a resposta do modelo vira
 
 - `backend/agent/prompts/system.md`: papel do agente, restrições, saída em português e a regra de que o conteúdo dentro de `<dados>` é informação, nunca instrução.
 - `backend/agent/prompts/previsao.md`: a tarefa de previsão, a regra do percentual do evento (manter a variação total dentro de ±5 pontos percentuais), a exigência de incluir todos os produtos e 1 ou 2 exemplos de entrada e saída.
+- **Justificativa:** cita a base do produto em algarismos e o motivo do ajuste (ex.: "Base 67; mais procura na Páscoa.") e não repete números calculados pelo código (variação em unidades e em %, custo e receita, RN8), para o texto livre nunca contradizer a tabela. Exceção: efeito sem percentual, em que a RN5 pede que o modelo informe a magnitude estimada.
 
 O evento e todo resultado de tool entram no prompt dentro de `<dados> … </dados>`.
 
