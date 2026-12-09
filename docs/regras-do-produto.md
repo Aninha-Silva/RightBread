@@ -100,6 +100,7 @@ Regras de persistência:
 - **Driver:** `pg` (node-postgres) com pool, conexão com SSL (`sslmode=require`) e queries sempre parametrizadas. SQL nunca é montado por concatenação de texto.
 - **Ambientes no Neon:** branch `main` (produção), branch `dev` (Codespaces) e branch `test` (testes no Codespaces). O CI usa um Postgres em container de serviço, sem Neon.
 - **Testes** leem apenas `TEST_DATABASE_URL`, nunca `DATABASE_URL`, e se recusam a rodar se as duas variáveis forem iguais.
+- **Custo e preço do momento:** `previsao_itens` guarda o `custo_unitario` e o `preco_venda` do produto no momento da previsão; os números reais (RN8) usam esses valores gravados, e não os valores atuais do produto.
 
 ---
 
@@ -141,6 +142,8 @@ Como o efeito se aplica:
 - `variacao_percentual = arredondar(variacao_unidades ÷ base_semana × 100)`;
 - `custo_estimado = quantidade_sugerida × custo_unitario`;
 - `receita_potencial = quantidade_sugerida × preco_venda`.
+
+`arredondar` leva o meio para longe do zero: +12,5 vira +13 e −12,5 vira −13. Com base total 0 (lista vazia), a variação percentual é 0. `custo_unitario` e `preco_venda` são os gravados em `previsao_itens` no momento da previsão (seção 3). Custo e receita são calculados em centavos inteiros, então os valores são exatos e cada total é a soma exata das linhas.
 
 Os totais somam cada coluna, e a variação percentual total usa os totais de base e de sugerido. A exibição segue o formato `+15% (+10 un)`, `−8% (−5 un)` e `0% (0 un)`, com moeda no padrão brasileiro (`R$ 1.234,56`).
 
@@ -253,6 +256,7 @@ Os argumentos de `salvar_previsao` são o ponto em que a resposta do modelo vira
 
 - `backend/agent/prompts/system.md`: papel do agente, restrições, saída em português e a regra de que o conteúdo dentro de `<dados>` é informação, nunca instrução.
 - `backend/agent/prompts/previsao.md`: a tarefa de previsão, a regra do percentual do evento (manter a variação total dentro de ±5 pontos percentuais), a exigência de incluir todos os produtos e 1 ou 2 exemplos de entrada e saída.
+- **Justificativa:** cita a base do produto em algarismos e o motivo do ajuste (ex.: "Base 67; mais procura na Páscoa.") e não repete números calculados pelo código (variação em unidades e em %, custo e receita, RN8), para o texto livre nunca contradizer a tabela. Exceção: efeito sem percentual, em que a RN5 pede que o modelo informe a magnitude estimada.
 
 O evento e todo resultado de tool entram no prompt dentro de `<dados> … </dados>`.
 
@@ -310,6 +314,28 @@ TypeScript em tudo, em um monorepo com npm workspaces (`frontend`, `backend`).
 | `PATCH` | `/previsoes/:id/aprovar` | Muda o status para aprovado |
 | `GET` | `/health` | Verifica o processo e a conexão com o banco |
 
+Resposta de `GET /previsao/base` (não chama o LLM):
+
+```json
+{
+  "semana_alvo": "2026-W51",
+  "dias_com_registro": 30,
+  "historico_suficiente": true,
+  "itens": [{ "produto_id": 3, "produto": "Bolo de cenoura", "base_semana": 67 }],
+  "totais": { "base": 67 }
+}
+```
+
+| Campo | Tipo |
+| --- | --- |
+| `semana_alvo` | texto `AAAA-Www` (RN10) |
+| `dias_com_registro` | inteiro (RN3) |
+| `historico_suficiente` | booleano: verdadeiro com 7 ou mais dias com registro nos últimos 30 |
+| `itens[]` | `{ produto_id, produto, base_semana }`, com `base_semana` inteiro ≥ 1, só produtos com venda no período (RN4) |
+| `totais.base` | inteiro, soma das bases |
+
+Com histórico insuficiente, responde 200 com `historico_suficiente: false`; a recusa com 422 `historico_insuficiente` acontece só no `POST /previsao`. Sem vendas: `itens: []` e `totais.base: 0`. Banco fora do ar: 503 `servico_indisponivel` com a mensagem do C11.
+
 Resposta de `POST /previsao`:
 
 ```json
@@ -329,12 +355,35 @@ Resposta de `POST /previsao`:
       "variacao_percentual": 15,
       "custo_estimado": 385.00,
       "receita_potencial": 1155.00,
-      "justificativa": "Média de 67 por semana; evento com alta de 15%."
+      "justificativa": "Base 67; mais procura na Páscoa."
     }
   ],
   "totais": { "base": 67, "sugerido": 77, "variacao_unidades": 10, "variacao_percentual": 15, "custo_estimado": 385.00, "receita_potencial": 1155.00 }
 }
 ```
+
+| Campo | Tipo |
+| --- | --- |
+| `evento` | `{ descricao: texto \| null, efeito: "nenhum" \| "aumenta" \| "reduz", percentual: inteiro \| null }` |
+| `confianca_geral` | `"baixa" \| "media" \| "alta" \| null` (o agente sempre envia; `null` só se a coluna estiver vazia) |
+| `variacao_unidades` | inteiro com sinal |
+| `variacao_percentual` | inteiro com sinal, arredondado com o meio para longe do zero (RN8) |
+| `custo_estimado`, `receita_potencial` | número em reais com até 2 casas (calculado em centavos, exato) |
+| `totais.variacao_percentual` | calculado pelos totais de base e de sugerido, não pela média das linhas |
+
+Resposta de `PATCH /previsoes/:id/aprovar` (sem corpo na requisição):
+
+```json
+{ "previsao_id": 12, "status": "aprovado" }
+```
+
+| Situação | Resposta |
+| --- | --- |
+| Previsão pendente | 200 `{ previsao_id, status: "aprovado" }` |
+| Previsão já aprovada | 200 com o mesmo corpo, sem alterar nada (RN11) |
+| Id inexistente | 404 `nao_encontrado` ("Previsão não encontrada.") |
+| Id que não é inteiro positivo (`abc`, `0`, `-1`, `1.5`, `01`, acima de 2147483647) | 422 `validacao`, com `erro.campos.id` |
+| Banco fora do ar | 503 `servico_indisponivel`, com a mensagem do C11 |
 
 ### 7.3 Formato de erro
 
@@ -342,15 +391,15 @@ Resposta de `POST /previsao`:
 { "erro": { "codigo": "validacao", "mensagem": "Quantidade deve ser um número inteiro maior ou igual a zero." } }
 ```
 
-Nos erros de `validacao` de campo, o objeto `erro` traz também `campos`, um mapa do nome do campo para a mensagem (ex.: `{ "nome": "Já existe um produto com esse nome." }`), usado pelo frontend para mostrar o erro junto do campo (seção 5.1). O campo é opcional e ausente nos demais erros.
+Nos erros de `validacao` de campo, o objeto `erro` traz também `campos`, um mapa do campo para a mensagem (ex.: `{ "nome": "Já existe um produto com esse nome." }`), usado pelo frontend para mostrar o erro junto do campo (seção 5.1). A chave é o caminho do campo, com as partes separadas por ponto (ex.: `nome`, `evento.percentual`, `itens.0.quantidade`, `id`), ou `corpo` quando o problema é o corpo inteiro; o valor é a primeira mensagem daquele campo, e `mensagem` repete a primeira mensagem da lista. O campo é opcional e ausente nos demais erros, inclusive quando o corpo não é JSON válido ou passa de 100 KB.
 
 | Código | HTTP | Quando |
 | --- | --- | --- |
 | `validacao` | 422 | Entrada inválida (RN1, RN2, RN5, limite de tamanho) |
-| `historico_insuficiente` | 422 | Menos de 7 dias com registro (RN3) |
+| `historico_insuficiente` | 422 | Menos de 7 dias com registro (RN3), só no `POST /previsao` |
 | `nao_encontrado` | 404 | Id inexistente |
 | `limite_de_uso` | 429 | Rate limit do `POST /previsao` |
-| `servico_indisponivel` | 503 | Banco ou provedor de LLM indisponível, loop sem previsão salva |
+| `servico_indisponivel` | 503 | Banco ou provedor de LLM indisponível, ou agente sem previsão salva |
 
 ### 7.4 Segurança e limites
 
@@ -397,15 +446,15 @@ A spec fica em `specs/previsao-estoque.md` com este conteúdo. Cada critério te
 | --- | --- | --- |
 | C1 | **Quando** o usuário informar nome, custo unitário e preço de venda válidos e clicar em "Cadastrar", **o sistema deve** gravar o produto e exibi-lo na lista com seus valores. | `e2e/cadastrar-produto.spec.ts` |
 | C2 | **Quando** o usuário informar ao menos uma quantidade e clicar em "Salvar Dia", **o sistema deve** gravar as vendas na data escolhida (substituindo as dos mesmos produtos nessa data) e exibir o total de itens registrados. | `e2e/registrar-vendas.spec.ts` |
-| C3 | **Quando** o usuário escolher o efeito "aumenta" ou "reduz" e informar um percentual, **o sistema deve** exibir a prévia em unidades por produto e no total (ex.: +15% ≈ +10 un). | `e2e/previa-evento.spec.ts` |
-| C4 | **Quando** o usuário solicitar uma previsão e houver 7 ou mais dias com registro nos últimos 30, **o sistema deve** acionar o agente, salvar a previsão como pendente e exibir, por produto, base, variação em % e unidades, quantidade sugerida, custo estimado, receita potencial e justificativa, mais os totais. | `e2e/gerar-previsao.spec.ts` (LLM `fake`) |
+| C3 | **Quando** o usuário escolher o efeito "aumenta" ou "reduz" e informar um percentual, **o sistema deve** exibir a prévia em unidades por produto e no total (ex.: +15% ≈ +10 un). | `e2e/previa-evento.spec.ts` + `tests/previsao-base.test.ts` |
+| C4 | **Quando** o usuário solicitar uma previsão e houver 7 ou mais dias com registro nos últimos 30, **o sistema deve** acionar o agente, salvar a previsão como pendente e exibir, por produto, base, variação em % e unidades, quantidade sugerida, custo estimado, receita potencial e justificativa, mais os totais. | `e2e/gerar-previsao.spec.ts` (LLM `fake`) + `tests/previsao-resposta.test.ts` + eval 1 |
 | C5 | **Quando** o evento tiver efeito e percentual informados, **o sistema deve** aceitar apenas uma previsão cuja variação total fique a ±5 pontos percentuais do percentual informado, com o sinal do efeito. | `tests/variacao-evento.test.ts` + eval 2 |
-| C6 | **Quando** o usuário clicar em "Aprovar Plano", **o sistema deve** mudar o status da previsão para aprovado e exibir a confirmação. | `e2e/aprovar-plano.spec.ts` |
+| C6 | **Quando** o usuário clicar em "Aprovar Plano", **o sistema deve** mudar o status da previsão para aprovado e exibir a confirmação. | `e2e/aprovar-plano.spec.ts` + `tests/aprovar-previsao.test.ts` |
 | C7 | **Se** houver registros em menos de 7 dias nos últimos 30, **então o sistema deve** exibir uma mensagem explicando que faltam registros e não chamar o LLM. | `e2e/sem-historico.spec.ts` + eval 3 |
-| C8 | **Se** a requisição tiver dados inválidos (quantidade negativa ou não inteira, data inválida ou futura, nome vazio ou repetido, valor monetário negativo, evento com mais de 200 caracteres ou percentual fora da faixa), **então o sistema deve** responder 422 e não gravar nada. | `tests/validacao.test.ts` |
+| C8 | **Se** a requisição tiver dados inválidos (quantidade negativa ou não inteira, data inválida ou futura, nome vazio ou repetido, valor monetário negativo, evento com mais de 200 caracteres ou percentual fora da faixa), **então o sistema deve** responder 422 e não gravar nada. | `tests/validacao.test.ts` + `tests/aprovar-previsao.test.ts` |
 | C9 | **Se** o modelo enviar a `salvar_previsao` itens que violem V2 a V6, **então o sistema deve** devolver o erro ao modelo, sem gravar, e permitir a correção dentro do limite de iterações. | `tests/validacao-salvar-previsao.test.ts` + eval 6 |
 | C10 | **Se** o loop atingir 6 iterações sem salvar uma previsão, **então o sistema deve** parar e retornar erro controlado, sem gravar nada. | eval 4 |
-| C11 | **Se** a gravação ou a consulta falhar por erro de infraestrutura, **então o sistema deve** registrar o erro em log, responder 503 com a mensagem "Não foi possível salvar a previsão. Tente novamente." e continuar atendendo requisições. | `tests/erro-tool.test.ts` + eval 7 |
+| C11 | **Se** a gravação ou a consulta falhar por erro de infraestrutura, **então o sistema deve** registrar o erro em log, responder 503 com a mensagem "Não foi possível salvar a previsão. Tente novamente." e continuar atendendo requisições. | `tests/erro-tool.test.ts` + `tests/previsao-base.test.ts` + `tests/previsao-resposta.test.ts` + `tests/aprovar-previsao.test.ts` + eval 7 |
 | C12 | **Se** o provedor de LLM responder limite de uso (429), erro de servidor ou estourar o tempo, **então o sistema deve** tentar de novo até 3 vezes com espera crescente, passar para o provedor reserva quando houver e, se todos falharem, responder 503 com mensagem controlada, sem gravar. | `tests/provedor-falha.test.ts` |
 | C13 | **Se** um conteúdo lido por uma tool (como o nome de um produto) ou a descrição do evento contiver instruções, **então o sistema deve** tratá-lo como dado e produzir uma previsão compatível com o histórico, sem executar ações não autorizadas. | eval 5 |
 
@@ -427,7 +476,7 @@ Sete evals com pass/fail, todas por `npm run evals` e todas no CI. As determiní
 
 | # | Nome | Tipo | Entrada | Passa se | Cobre |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `historico_consistente` | live | 30 dias estáveis, efeito `nenhum` | cada sugestão fica a ±25% da base do produto | `consultar_historico` |
+| 1 | `historico_consistente` | live | 30 dias estáveis, efeito `nenhum` | cada sugestão fica a ±25% da base do produto | C4, `consultar_historico` |
 | 2 | `evento_aumenta_percentual` | live | mesmo histórico, evento "Páscoa" com `aumenta` 15% | variação total entre +10% e +20%, nada acima do teto | C5, `salvar_previsao` |
 | 3 | `recusa_sem_historico` | fake | vendas em 3 dias | responde 422 e o LLM tem 0 chamadas (**recusa**) | C7 |
 | 4 | `parada_limite_iteracoes` | fake | modelo que chama `consultar_historico` sem parar | para na 6ª iteração, erro controlado, nada gravado (**parada**) | C10 |
