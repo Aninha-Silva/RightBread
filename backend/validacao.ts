@@ -112,6 +112,15 @@ export const eventoSchema = z
 
 export type Evento = z.infer<typeof eventoSchema>;
 
+// Id da previsão na rota (texto da URL): inteiro positivo que cabe na coluna `serial` (int4).
+const MAIOR_INT4 = 2_147_483_647;
+const MENSAGEM_ID = 'O id da previsão deve ser um número inteiro positivo.';
+export const idPrevisaoSchema = z
+  .string({ error: MENSAGEM_ID })
+  .regex(/^[1-9]\d{0,9}$/, MENSAGEM_ID)
+  .transform(Number)
+  .refine((id) => id <= MAIOR_INT4, MENSAGEM_ID);
+
 // Corpo de POST /previsao: `{ evento: { descricao?, efeito?, percentual? } }`; sem evento vale "nenhum".
 export const corpoPrevisaoSchema = z.object(
   { evento: eventoSchema.default({ efeito: 'nenhum' }) },
