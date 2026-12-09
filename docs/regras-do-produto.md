@@ -390,15 +390,15 @@ Resposta de `PATCH /previsoes/:id/aprovar` (sem corpo na requisição):
 { "erro": { "codigo": "validacao", "mensagem": "Quantidade deve ser um número inteiro maior ou igual a zero." } }
 ```
 
-Nos erros de `validacao` de campo, o objeto `erro` traz também `campos`, um mapa do nome do campo para a mensagem (ex.: `{ "nome": "Já existe um produto com esse nome." }`), usado pelo frontend para mostrar o erro junto do campo (seção 5.1). O campo é opcional e ausente nos demais erros.
+Nos erros de `validacao` de campo, o objeto `erro` traz também `campos`, um mapa do campo para a mensagem (ex.: `{ "nome": "Já existe um produto com esse nome." }`), usado pelo frontend para mostrar o erro junto do campo (seção 5.1). A chave é o caminho do campo, com as partes separadas por ponto (ex.: `nome`, `evento.percentual`, `itens.0.quantidade`, `id`), ou `corpo` quando o problema é o corpo inteiro; o valor é a primeira mensagem daquele campo, e `mensagem` repete a primeira mensagem da lista. O campo é opcional e ausente nos demais erros, inclusive quando o corpo não é JSON válido ou passa de 100 KB.
 
 | Código | HTTP | Quando |
 | --- | --- | --- |
 | `validacao` | 422 | Entrada inválida (RN1, RN2, RN5, limite de tamanho) |
-| `historico_insuficiente` | 422 | Menos de 7 dias com registro (RN3) |
+| `historico_insuficiente` | 422 | Menos de 7 dias com registro (RN3), só no `POST /previsao` |
 | `nao_encontrado` | 404 | Id inexistente |
 | `limite_de_uso` | 429 | Rate limit do `POST /previsao` |
-| `servico_indisponivel` | 503 | Banco ou provedor de LLM indisponível, loop sem previsão salva |
+| `servico_indisponivel` | 503 | Banco ou provedor de LLM indisponível, ou agente sem previsão salva |
 
 ### 7.4 Segurança e limites
 
