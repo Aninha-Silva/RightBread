@@ -100,6 +100,7 @@ Regras de persistência:
 - **Driver:** `pg` (node-postgres) com pool, conexão com SSL (`sslmode=require`) e queries sempre parametrizadas. SQL nunca é montado por concatenação de texto.
 - **Ambientes no Neon:** branch `main` (produção), branch `dev` (Codespaces) e branch `test` (testes no Codespaces). O CI usa um Postgres em container de serviço, sem Neon.
 - **Testes** leem apenas `TEST_DATABASE_URL`, nunca `DATABASE_URL`, e se recusam a rodar se as duas variáveis forem iguais.
+- **Custo e preço do momento:** `previsao_itens` guarda o `custo_unitario` e o `preco_venda` do produto no momento da previsão; os números reais (RN8) usam esses valores gravados, e não os valores atuais do produto.
 
 ---
 
@@ -141,6 +142,8 @@ Como o efeito se aplica:
 - `variacao_percentual = arredondar(variacao_unidades ÷ base_semana × 100)`;
 - `custo_estimado = quantidade_sugerida × custo_unitario`;
 - `receita_potencial = quantidade_sugerida × preco_venda`.
+
+`arredondar` leva o meio para longe do zero: +12,5 vira +13 e −12,5 vira −13. Com base total 0 (lista vazia), a variação percentual é 0. `custo_unitario` e `preco_venda` são os gravados em `previsao_itens` no momento da previsão (seção 3). Custo e receita são calculados em centavos inteiros, então os valores são exatos e cada total é a soma exata das linhas.
 
 Os totais somam cada coluna, e a variação percentual total usa os totais de base e de sugerido. A exibição segue o formato `+15% (+10 un)`, `−8% (−5 un)` e `0% (0 un)`, com moeda no padrão brasileiro (`R$ 1.234,56`).
 
