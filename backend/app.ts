@@ -5,6 +5,7 @@ import type { LlmClient } from './agent/llm/tipos';
 import { criarRegistroAgente, type RegistroAgente } from './agent/log';
 import { rotaNaoEncontrada, tratarErros } from './erros';
 import { rotasPrevisao } from './rotas/previsao';
+import { rotasPrevisoes } from './rotas/previsoes';
 import { rotasProdutos } from './rotas/produtos';
 import { rotasVendas } from './rotas/vendas';
 
@@ -33,6 +34,7 @@ export function criarApp(pool: pg.Pool, opcoes: OpcoesApp = {}): express.Express
       registro: opcoes.registro ?? criarRegistroAgente(),
     }),
   );
+  app.use(rotasPrevisoes(pool));
   if (opcoes.pastaFrontend) app.use(express.static(opcoes.pastaFrontend));
   app.use(rotaNaoEncontrada);
   app.use(tratarErros);
