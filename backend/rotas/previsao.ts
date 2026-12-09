@@ -84,7 +84,8 @@ export function rotasPrevisao(pool: pg.Pool, deps: Dependencias): Router {
       historico = await consultarHistorico(pool, hoje);
     } catch (erro) {
       console.error('falha ao consultar a base da semana:', erro instanceof Error ? erro.message : String(erro));
-      throw new ErroApi('servico_indisponivel', 'Não foi possível carregar o histórico de vendas. Tente novamente.');
+      // C11: falha de banco na consulta usa a mesma mensagem controlada.
+      throw new ErroApi('servico_indisponivel', MENSAGEM_ERRO_INFRA);
     }
     const itens = historico.vendas_por_produto.map((p) => ({ produto_id: p.produto_id, produto: p.produto, base_semana: p.base_semana }));
     res.json({

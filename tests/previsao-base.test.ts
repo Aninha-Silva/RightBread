@@ -2,6 +2,7 @@ import request from 'supertest';
 import type pg from 'pg';
 import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { criarLlmFake, type LlmFake } from '../backend/agent/llm/fake';
+import { MENSAGEM_ERRO_INFRA } from '../backend/agent/loop';
 import { somarDias } from '../backend/datas';
 import { appComLlm, criarHistorico, HOJE } from './helpers/agente';
 import { criarProduto, criarVenda, limparTabelas, poolComFalha, poolDeTeste } from './helpers/banco';
@@ -87,6 +88,9 @@ describe('GET /previsao/base', () => {
     await criarHistorico(pool);
     const resposta = await request(app(poolComFalha(pool, () => true))).get('/previsao/base');
     expect(resposta.status).toBe(503);
-    expect(resposta.body.erro.codigo).toBe('servico_indisponivel');
+    expect(resposta.body).toEqual({ erro: { codigo: 'servico_indisponivel', mensagem: MENSAGEM_ERRO_INFRA } });
+
+    // O processo segue atendendo: com o banco de volta, a mesma rota responde.
+    expect((await request(app()).get('/previsao/base')).status).toBe(200);
   });
 });
