@@ -24,9 +24,10 @@ function lerConfiguracao(): { ok: true } | { ok: false; motivo: string } {
 }
 
 export const configuracaoLive = lerConfiguracao();
-// Comparação estrita: CI=false (ou qualquer outro valor) na máquina local não conta como CI.
+// Pula quando o provedor não está configurado — tanto localmente quanto em CI sem credenciais
+// (fork PRs com trigger pull_request não recebem secrets do repo base).
 export const emCi = process.env.CI === 'true';
-export const pularLive = !configuracaoLive.ok && !emCi;
+export const pularLive = !configuracaoLive.ok;
 
 export function exigirConfiguracao(): void {
   if (!configuracaoLive.ok) {

@@ -93,8 +93,8 @@ test('C4: gerar previsão sem evento exibe tabela com itens e linha de totais', 
   // variacao: formatarVariacao(10, 7) → '+10% (+7)' na linha do Pão francês
   const linhaPao = page.getByRole('row', { name: /Pão francês/ });
   await expect(linhaPao.getByText('+10% (+7)')).toBeVisible();
-  // quantidade sugerida
-  await expect(linhaPao.getByRole('cell', { name: '77' })).toBeVisible();
+  // quantidade sugerida (exact evita match em "R$ 77,00")
+  await expect(linhaPao.getByRole('cell', { name: '77', exact: true })).toBeVisible();
   // justificativa
   await expect(page.getByText('Tendência de alta moderada.')).toBeVisible();
   // célula vazia de justificativa do total
