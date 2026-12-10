@@ -111,8 +111,3 @@ test('C2: erro ao carregar os produtos mostra mensagem e permite tentar de novo'
   await expect(page.getByLabel('Pão francês')).toBeVisible();
 });
 
-test('infra: a aba Prever Próxima Semana mostra o aviso de em desenvolvimento', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('tab', { name: 'Prever Próxima Semana' }).click();
-  await expect(page.getByText('Em desenvolvimento.')).toBeVisible();
-});

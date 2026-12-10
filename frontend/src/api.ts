@@ -4,6 +4,7 @@ export class ErroDeApi extends Error {
   constructor(
     mensagem: string,
     readonly campos: Record<string, string> = {},
+    readonly codigo?: string,
   ) {
     super(mensagem);
   }
@@ -19,10 +20,14 @@ async function chamar<T>(caminho: string, init?: RequestInit): Promise<T> {
     throw new ErroDeApi('Não foi possível conectar ao servidor. Verifique sua conexão e tente de novo.');
   }
   const corpo = (await resposta.json().catch(() => null)) as {
-    erro?: { mensagem?: string; campos?: Record<string, string> };
+    erro?: { mensagem?: string; campos?: Record<string, string>; codigo?: string };
   } | null;
   if (!resposta.ok) {
-    throw new ErroDeApi(corpo?.erro?.mensagem ?? 'Algo deu errado. Tente de novo.', corpo?.erro?.campos);
+    throw new ErroDeApi(
+      corpo?.erro?.mensagem ?? 'Algo deu errado. Tente de novo.',
+      corpo?.erro?.campos,
+      corpo?.erro?.codigo,
+    );
   }
   return corpo as T;
 }
@@ -31,10 +36,20 @@ function enviarJson(corpo: unknown): RequestInit {
   return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) };
 }
 
+export type ItemBase = { produto_id: number; produto: string; base_semana: number };
+export type BasePrevisao = {
+  semana_alvo: string;
+  dias_com_registro: number;
+  historico_suficiente: boolean;
+  itens: ItemBase[];
+  totais: { base: number };
+};
+
 export const api = {
   listarProdutos: () => chamar<Produto[]>('/produtos'),
   criarProduto: (produto: { nome: string; custo_unitario: number; preco_venda: number }) =>
     chamar<Produto>('/produtos', enviarJson(produto)),
   registrarVendas: (lote: { data: string; itens: { produto_id: number; quantidade: number }[] }) =>
     chamar<{ data: string; total_itens: number }>('/vendas', enviarJson(lote)),
+  buscarBase: () => chamar<BasePrevisao>('/previsao/base'),
 };
