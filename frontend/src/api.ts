@@ -45,6 +45,35 @@ export type BasePrevisao = {
   totais: { base: number };
 };
 
+export type ItemPrevisao = {
+  produto_id: number;
+  produto: string;
+  base_semana: number;
+  quantidade_sugerida: number;
+  variacao_unidades: number;
+  variacao_percentual: number;
+  custo_estimado: number;
+  receita_potencial: number;
+  justificativa: string | null;
+};
+
+export type Previsao = {
+  previsao_id: number;
+  semana_alvo: string;
+  status: 'pendente' | 'aprovado';
+  evento: { descricao: string | null; efeito: string; percentual: number | null };
+  confianca_geral: 'baixa' | 'media' | 'alta' | null;
+  itens: ItemPrevisao[];
+  totais: {
+    base: number;
+    sugerido: number;
+    variacao_unidades: number;
+    variacao_percentual: number;
+    custo_estimado: number;
+    receita_potencial: number;
+  };
+};
+
 export const api = {
   listarProdutos: () => chamar<Produto[]>('/produtos'),
   criarProduto: (produto: { nome: string; custo_unitario: number; preco_venda: number }) =>
@@ -52,4 +81,8 @@ export const api = {
   registrarVendas: (lote: { data: string; itens: { produto_id: number; quantidade: number }[] }) =>
     chamar<{ data: string; total_itens: number }>('/vendas', enviarJson(lote)),
   buscarBase: () => chamar<BasePrevisao>('/previsao/base'),
+  gerarPrevisao: (evento: { descricao?: string; efeito?: string; percentual?: number }) =>
+    chamar<Previsao>('/previsao', enviarJson({ evento })),
+  aprovarPrevisao: (id: number) =>
+    chamar<{ previsao_id: number; status: string }>(`/previsoes/${id}/aprovar`, { method: 'PATCH' }),
 };

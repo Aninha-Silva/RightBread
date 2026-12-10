@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type BasePrevisao } from '../api';
+import { api, type BasePrevisao, type Previsao } from '../api';
+import { moeda } from '../formato';
 
 type Efeito = 'nenhum' | 'aumenta' | 'reduz';
 
-// sinal tipográfico (U+2212) para redução
 const MENOS = '\u2212';
+
+const ROTULO_CONFIANCA: Record<string, string> = {
+  baixa: 'Baixa',
+  media: 'Média',
+  alta: 'Alta',
+};
 
 function arredondar(n: number): number {
   return n >= 0 ? Math.round(n) : -Math.round(-n);
@@ -12,6 +18,18 @@ function arredondar(n: number): number {
 
 function formatarPrevia(sinal: string, pct: number, unidades: number, base: number): string {
   return `${sinal}${pct}% \u2248 ${sinal}${unidades} un (base ${base})`;
+}
+
+function formatarVariacao(pct: number, un: number): string {
+  if (pct === 0 && un === 0) return '0% (0)';
+  const sp = pct > 0 ? '+' : MENOS;
+  const su = un > 0 ? '+' : MENOS;
+  return `${sp}${Math.abs(pct)}% (${su}${Math.abs(un)})`;
+}
+
+function formatarSemana(semanaIso: string): string {
+  const m = /^(\d{4})-W(\d+)$/.exec(semanaIso);
+  return m ? `Semana ${Number(m[2])} de ${m[1]}` : semanaIso;
 }
 
 type Props = { irParaVendas: () => void };
@@ -24,6 +42,13 @@ export function PreverSemana({ irParaVendas }: Props) {
   const [descricao, setDescricao] = useState('');
   const [efeito, setEfeito] = useState<Efeito>('nenhum');
   const [percentual, setPercentual] = useState('');
+
+  const [previsao, setPrevisao] = useState<Previsao | null>(null);
+  const [erroGeracao, setErroGeracao] = useState('');
+  const [gerando, setGerando] = useState(false);
+
+  const [erroAprovacao, setErroAprovacao] = useState('');
+  const [aprovando, setAprovando] = useState(false);
 
   const carregarBase = useCallback(() => {
     setCarregandoBase(true);
@@ -51,9 +76,47 @@ export function PreverSemana({ irParaVendas }: Props) {
   const previewAtiva = percentualValido;
   const sinal = efeito === 'aumenta' ? '+' : MENOS;
 
+  const historicoBloqueado =
+    !carregandoBase && !erroBase && base !== null && !base.historico_suficiente;
+
   function trocarEfeito(novoEfeito: Efeito) {
     setEfeito(novoEfeito);
     setPercentual('');
+  }
+
+  async function gerarPrevisao() {
+    setGerando(true);
+    setErroGeracao('');
+    setPrevisao(null);
+    setErroAprovacao('');
+    try {
+      const eventoPayload: { descricao?: string; efeito?: string; percentual?: number } = {};
+      if (descricao.trim()) eventoPayload.descricao = descricao.trim();
+      if (efeito !== 'nenhum') {
+        eventoPayload.efeito = efeito;
+        if (percentualValido) eventoPayload.percentual = pct;
+      }
+      const resultado = await api.gerarPrevisao(eventoPayload);
+      setPrevisao(resultado);
+    } catch (e) {
+      setErroGeracao((e as Error).message);
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  async function aprovarPlano() {
+    if (!previsao) return;
+    setAprovando(true);
+    setErroAprovacao('');
+    try {
+      await api.aprovarPrevisao(previsao.previsao_id);
+      setPrevisao({ ...previsao, status: 'aprovado' });
+    } catch (e) {
+      setErroAprovacao((e as Error).message);
+    } finally {
+      setAprovando(false);
+    }
   }
 
   return (
@@ -186,6 +249,155 @@ export function PreverSemana({ irParaVendas }: Props) {
               </li>
             </ul>
           )}
+        </div>
+      )}
+
+      {/* Bloco 3 — Gerar */}
+      {historicoBloqueado && base && (
+        <div className="caixa-info" role="status">
+          <span aria-hidden="true">ℹ</span>
+          <span>
+            Histórico insuficiente: {base.dias_com_registro} de 7 dias necessários com registro
+            nos últimos 30 dias.{' '}
+            <button type="button" className="link" onClick={irParaVendas}>
+              Registre as vendas
+            </button>
+            .
+          </span>
+        </div>
+      )}
+
+      {erroGeracao && (
+        <div className="caixa-erro" role="alert">
+          <p className="erro-titulo">⚠ Erro ao gerar previsão</p>
+          <p className="erro-msg">{erroGeracao}</p>
+          <button type="button" onClick={gerarPrevisao}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
+
+      <button
+        type="button"
+        className="primario"
+        onClick={gerarPrevisao}
+        disabled={gerando || carregandoBase || historicoBloqueado}
+        aria-busy={gerando}
+        style={{ marginBottom: '1rem' }}
+      >
+        {gerando ? (
+          <>
+            <span className="spinner" aria-hidden="true" /> Gerando previsão…
+          </>
+        ) : (
+          '✦ Gerar Previsão'
+        )}
+      </button>
+
+      {/* Bloco 4 — Resultado */}
+      {previsao && (
+        <div style={{ marginBottom: '1rem' }}>
+          <h3>Resultado da previsão</h3>
+
+          <div className="resultado-cabecalho">
+            <span
+              className={
+                previsao.status === 'aprovado' ? 'badge badge-aprovado' : 'badge badge-pendente'
+              }
+            >
+              {previsao.status === 'aprovado' ? '✓ Aprovado' : 'Pendente'}
+            </span>
+            {previsao.confianca_geral && (
+              <span className="badge badge-confianca">
+                Confiança geral: {ROTULO_CONFIANCA[previsao.confianca_geral]}
+              </span>
+            )}
+            <span className="resultado-evento">
+              {formatarSemana(previsao.semana_alvo)}
+              {previsao.evento.descricao && ` · ${previsao.evento.descricao}`}
+            </span>
+          </div>
+
+          <div className="tabela-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th className="num">Base</th>
+                  <th className="num">Variação</th>
+                  <th className="num">Sugerido</th>
+                  <th className="num">Custo (R$)</th>
+                  <th className="num">Receita potencial (R$)</th>
+                  <th>Justificativa</th>
+                </tr>
+              </thead>
+              <tbody>
+                {previsao.itens.map((item) => (
+                  <tr key={item.produto_id}>
+                    <td>{item.produto}</td>
+                    <td className="num">{item.base_semana}</td>
+                    <td className="num">
+                      {formatarVariacao(item.variacao_percentual, item.variacao_unidades)}
+                    </td>
+                    <td className="num">{item.quantidade_sugerida}</td>
+                    <td className="num">{moeda(item.custo_estimado)}</td>
+                    <td className="num">{moeda(item.receita_potencial)}</td>
+                    <td>{item.justificativa ?? '—'}</td>
+                  </tr>
+                ))}
+                <tr className="linha-total">
+                  <td>Total</td>
+                  <td className="num">{previsao.totais.base}</td>
+                  <td className="num">
+                    {formatarVariacao(
+                      previsao.totais.variacao_percentual,
+                      previsao.totais.variacao_unidades,
+                    )}
+                  </td>
+                  <td className="num">{previsao.totais.sugerido}</td>
+                  <td className="num">{moeda(previsao.totais.custo_estimado)}</td>
+                  <td className="num">{moeda(previsao.totais.receita_potencial)}</td>
+                  <td>—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Bloco 5 — Aprovar */}
+      {previsao && previsao.status !== 'aprovado' && (
+        <>
+          {erroAprovacao && (
+            <div className="caixa-erro" role="alert">
+              <p className="erro-titulo">Erro ao aprovar</p>
+              <p className="erro-msg">{erroAprovacao}</p>
+              <button type="button" onClick={aprovarPlano}>
+                Tentar de novo
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="primario"
+            onClick={aprovarPlano}
+            disabled={aprovando}
+            aria-busy={aprovando}
+          >
+            {aprovando ? (
+              <>
+                <span className="spinner" aria-hidden="true" /> Aprovando…
+              </>
+            ) : (
+              '✓ Aprovar Plano'
+            )}
+          </button>
+        </>
+      )}
+
+      {previsao?.status === 'aprovado' && (
+        <div className="plano-aprovado" role="status">
+          <span aria-hidden="true">✓</span> Plano aprovado com sucesso!
         </div>
       )}
     </section>
