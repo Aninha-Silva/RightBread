@@ -80,7 +80,7 @@ async function gerarPrevisao(page: Page, previsaoMock = PREVISAO_PENDENTE) {
   });
   await irParaPrevisao(page);
   await page.getByRole('button', { name: /Gerar Previsão/ }).click();
-  await page.waitForSelector('table');
+  await page.getByRole('table').waitFor();
 }
 
 test('C4: gerar previsão sem evento exibe tabela com itens e linha de totais', async ({ page }) => {
@@ -90,11 +90,11 @@ test('C4: gerar previsão sem evento exibe tabela com itens e linha de totais', 
   await expect(page.getByText('Pão francês')).toBeVisible();
   await expect(page.getByText('Bolo de cenoura')).toBeVisible();
 
-  // variacao: formatarVariacao(10, 7) → '+10% (+7)'
-  await expect(page.getByText('+10% (+7)')).toBeVisible();
+  // variacao: formatarVariacao(10, 7) → '+10% (+7)' na linha do Pão francês
+  const linhaPao = page.getByRole('row', { name: /Pão francês/ });
+  await expect(linhaPao.getByText('+10% (+7)')).toBeVisible();
   // quantidade sugerida
-  const cells = page.getByRole('cell', { name: '77' });
-  await expect(cells.first()).toBeVisible();
+  await expect(linhaPao.getByRole('cell', { name: '77' })).toBeVisible();
   // justificativa
   await expect(page.getByText('Tendência de alta moderada.')).toBeVisible();
   // célula vazia de justificativa do total
@@ -130,7 +130,7 @@ test('C4: gerar previsão com evento mostra descrição no cabeçalho do resulta
   await irParaPrevisao(page);
   await page.getByLabel('Descrição').fill('Festa junina');
   await page.getByRole('button', { name: /Gerar Previsão/ }).click();
-  await page.waitForSelector('table');
+  await page.getByRole('table').waitFor();
 
   await expect(page.getByText(/Festa junina/)).toBeVisible();
 });

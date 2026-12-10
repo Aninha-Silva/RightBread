@@ -68,7 +68,7 @@ async function gerarEExibir(page: Page) {
   });
   await irParaPrevisao(page);
   await page.getByRole('button', { name: /Gerar Previsão/ }).click();
-  await page.waitForSelector('table');
+  await page.getByRole('table').waitFor();
 }
 
 test('C6: aprovar plano muda badge para aprovado e exibe mensagem de sucesso', async ({ page }) => {

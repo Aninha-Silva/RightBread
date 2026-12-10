@@ -42,7 +42,7 @@ test('eval 6 correcao_apos_validacao (C9): quantidade -5 volta ao modelo, a corr
   // O erro de validação foi devolvido ao modelo como resultado da tool.
   const salvamentos = registro.toolCalls.filter((l) => l.tool === 'salvar_previsao');
   expect(salvamentos.map((l) => l.status)).toEqual(['ok', 'ok']);
-  expect(salvamentos[0]!.result).toMatch(/erro/);
+  expect(salvamentos[0]!.result).toMatch(/quantidade/i);
   expect(await contarPrevisoes(pool)).toEqual({ previsoes: 1, itens: produtos.length });
 });
 
