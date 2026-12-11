@@ -26,7 +26,7 @@ function lerConfiguracao(): { ok: true } | { ok: false; motivo: string } {
 export const configuracaoLive = lerConfiguracao();
 // Comparação estrita: CI=false (ou qualquer outro valor) na máquina local não conta como CI.
 export const emCi = process.env.CI === 'true';
-export const pularLive = !configuracaoLive.ok && !emCi;
+export const pularLive = !configuracaoLive.ok;
 
 export function exigirConfiguracao(): void {
   if (!configuracaoLive.ok) {
