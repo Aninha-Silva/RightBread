@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { api, type BasePrevisao } from '../api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { api, ErroDeApi, type BasePrevisao } from '../api';
 
 type Efeito = 'nenhum' | 'aumenta' | 'reduz';
 
@@ -19,20 +19,35 @@ type Props = { irParaVendas: () => void };
 export function PreverSemana({ irParaVendas }: Props) {
   const [base, setBase] = useState<BasePrevisao | null>(null);
   const [erroBase, setErroBase] = useState('');
+  const [codigoErroBase, setCodigoErroBase] = useState<string | undefined>(undefined);
   const [carregandoBase, setCarregandoBase] = useState(true);
 
   const [descricao, setDescricao] = useState('');
   const [efeito, setEfeito] = useState<Efeito>('nenhum');
   const [percentual, setPercentual] = useState('');
 
+  // Generation counter: ignores .then/.catch/.finally from non-latest requests (StrictMode safe).
+  const latestRef = useRef(0);
+
   const carregarBase = useCallback(() => {
+    const id = ++latestRef.current;
     setCarregandoBase(true);
     setErroBase('');
+    setCodigoErroBase(undefined);
     api
       .buscarBase()
-      .then(setBase)
-      .catch((e: Error) => setErroBase(e.message))
-      .finally(() => setCarregandoBase(false));
+      .then((data) => {
+        if (id === latestRef.current) setBase(data);
+      })
+      .catch((e: Error) => {
+        if (id === latestRef.current) {
+          setErroBase(e.message);
+          setCodigoErroBase(e instanceof ErroDeApi ? e.codigo : undefined);
+        }
+      })
+      .finally(() => {
+        if (id === latestRef.current) setCarregandoBase(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -40,13 +55,14 @@ export function PreverSemana({ irParaVendas }: Props) {
   }, [carregarBase]);
 
   const limiteMax = efeito === 'aumenta' ? 200 : 90;
-  const pct = parseInt(percentual, 10);
+  // /^\d+$/ rejects floats ("1.5"), scientific notation ("1e2") and non-digits ("abc").
   const percentualValido =
     efeito !== 'nenhum' &&
-    percentual !== '' &&
-    !Number.isNaN(pct) &&
-    pct >= 1 &&
-    pct <= limiteMax;
+    /^\d+$/.test(percentual) &&
+    Number(percentual) >= 1 &&
+    Number(percentual) <= limiteMax;
+  const percentualInvalido = efeito !== 'nenhum' && percentual !== '' && !percentualValido;
+  const pct = Number(percentual);
 
   const previewAtiva = percentualValido;
   const sinal = efeito === 'aumenta' ? '+' : MENOS;
@@ -124,6 +140,11 @@ export function PreverSemana({ irParaVendas }: Props) {
             />
             <span className="sufixo">%</span>
           </div>
+          {percentualInvalido && (
+            <p className="erro-campo" role="alert">
+              Informe um número inteiro entre 1 e {limiteMax}.
+            </p>
+          )}
         </div>
       </div>
 
@@ -144,7 +165,16 @@ export function PreverSemana({ irParaVendas }: Props) {
             </p>
           )}
 
-          {!carregandoBase && erroBase && (
+          {!carregandoBase && erroBase && codigoErroBase === 'historico_insuficiente' && (
+            <div className="caixa-aviso" role="alert">
+              <p>Histórico insuficiente para calcular a prévia.</p>
+              <button type="button" className="link" onClick={irParaVendas}>
+                Registre as vendas
+              </button>
+            </div>
+          )}
+
+          {!carregandoBase && erroBase && codigoErroBase !== 'historico_insuficiente' && (
             <div className="caixa-erro" role="alert">
               <p className="erro-titulo">Erro ao carregar dados</p>
               <p className="erro-msg">{erroBase}</p>
