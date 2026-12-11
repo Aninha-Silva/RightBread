@@ -166,7 +166,7 @@ export function PreverSemana({ irParaVendas }: Props) {
           )}
 
           {!carregandoBase && erroBase && codigoErroBase === 'historico_insuficiente' && (
-            <div className="caixa-aviso" role="alert">
+            <div className="caixa-info" role="alert">
               <p>Histórico insuficiente para calcular a prévia.</p>
               <button type="button" className="link" onClick={irParaVendas}>
                 Registre as vendas
