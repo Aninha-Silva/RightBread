@@ -21,10 +21,9 @@ function formatarPrevia(sinal: string, pct: number, unidades: number, base: numb
 }
 
 function formatarVariacao(pct: number, un: number): string {
-  if (pct === 0 && un === 0) return '0% (0)';
-  const sp = pct > 0 ? '+' : MENOS;
-  const su = un > 0 ? '+' : MENOS;
-  return `${sp}${Math.abs(pct)}% (${su}${Math.abs(un)})`;
+  const sp = pct > 0 ? '+' : pct < 0 ? MENOS : '';
+  const su = un > 0 ? '+' : un < 0 ? MENOS : '';
+  return `${sp}${Math.abs(pct)}% (${su}${Math.abs(un)} un)`;
 }
 
 function formatarSemana(semanaIso: string): string {
@@ -65,13 +64,14 @@ export function PreverSemana({ irParaVendas }: Props) {
   }, [carregarBase]);
 
   const limiteMax = efeito === 'aumenta' ? 200 : 90;
-  const pct = parseInt(percentual, 10);
+  // /^\d+$/ rejects floats ("10.5"), scientific notation ("1e2") and non-digits
   const percentualValido =
     efeito !== 'nenhum' &&
-    percentual !== '' &&
-    !Number.isNaN(pct) &&
-    pct >= 1 &&
-    pct <= limiteMax;
+    /^\d+$/.test(percentual) &&
+    Number(percentual) >= 1 &&
+    Number(percentual) <= limiteMax;
+  const percentualInvalido = efeito !== 'nenhum' && percentual !== '' && !percentualValido;
+  const pct = Number(percentual);
 
   const previewAtiva = percentualValido;
   const sinal = efeito === 'aumenta' ? '+' : MENOS;
@@ -85,6 +85,7 @@ export function PreverSemana({ irParaVendas }: Props) {
   }
 
   async function gerarPrevisao() {
+    if (percentualInvalido) return;
     setGerando(true);
     setErroGeracao('');
     setPrevisao(null);
@@ -107,11 +108,13 @@ export function PreverSemana({ irParaVendas }: Props) {
 
   async function aprovarPlano() {
     if (!previsao) return;
+    const idAprovado = previsao.previsao_id;
     setAprovando(true);
     setErroAprovacao('');
     try {
-      await api.aprovarPrevisao(previsao.previsao_id);
-      setPrevisao({ ...previsao, status: 'aprovado' });
+      await api.aprovarPrevisao(idAprovado);
+      // functional update: only mark approved if the visible forecast is still the one we approved
+      setPrevisao((p) => (p?.previsao_id === idAprovado ? { ...p, status: 'aprovado' } : p));
     } catch (e) {
       setErroAprovacao((e as Error).message);
     } finally {
@@ -187,8 +190,24 @@ export function PreverSemana({ irParaVendas }: Props) {
             />
             <span className="sufixo">%</span>
           </div>
+          {percentualInvalido && (
+            <p className="erro-campo" role="alert">
+              Informe um número inteiro entre 1 e {limiteMax}.
+            </p>
+          )}
         </div>
       </div>
+
+      {/* Erro da base — fora do bloco de prévia para aparecer com efeito=nenhum */}
+      {!carregandoBase && erroBase && (
+        <div className="caixa-erro" role="alert">
+          <p className="erro-titulo">Erro ao carregar dados</p>
+          <p className="erro-msg">{erroBase}</p>
+          <button type="button" onClick={carregarBase}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
 
       {/* Bloco 2 — Prévia */}
       {previewAtiva && (
@@ -205,16 +224,6 @@ export function PreverSemana({ irParaVendas }: Props) {
             <p role="status">
               <span className="spinner spinner-verde" aria-hidden="true" /> Calculando…
             </p>
-          )}
-
-          {!carregandoBase && erroBase && (
-            <div className="caixa-erro" role="alert">
-              <p className="erro-titulo">Erro ao carregar dados</p>
-              <p className="erro-msg">{erroBase}</p>
-              <button type="button" onClick={carregarBase}>
-                Tentar de novo
-              </button>
-            </div>
           )}
 
           {!carregandoBase && !erroBase && base && base.itens.length === 0 && (
@@ -281,7 +290,7 @@ export function PreverSemana({ irParaVendas }: Props) {
         type="button"
         className="primario"
         onClick={gerarPrevisao}
-        disabled={gerando || carregandoBase || historicoBloqueado}
+        disabled={gerando || carregandoBase || historicoBloqueado || percentualInvalido || aprovando}
         aria-busy={gerando}
         style={{ marginBottom: '1rem' }}
       >
