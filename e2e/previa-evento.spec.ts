@@ -27,10 +27,14 @@ async function irParaPrevisao(page: Page) {
   await page.getByRole('tab', { name: 'Prever Próxima Semana' }).click();
 }
 
-test('C3: prévia aparece por produto e total quando efeito é "aumenta" e percentual informado', async ({ page }) => {
+async function rotearBase(page: Page, corpo = BASE_MOCK) {
   await page.route('**/previsao/base', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BASE_MOCK) }),
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(corpo) }),
   );
+}
+
+test('C3: prévia aparece por produto e total quando efeito é "aumenta" e percentual informado', async ({ page }) => {
+  await rotearBase(page);
 
   await irParaPrevisao(page);
 
@@ -49,9 +53,7 @@ test('C3: prévia aparece por produto e total quando efeito é "aumenta" e perce
 });
 
 test('C3: prévia com "reduz" mostra sinal de menos tipográfico (U+2212)', async ({ page }) => {
-  await page.route('**/previsao/base', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BASE_MOCK) }),
-  );
+  await rotearBase(page);
 
   await irParaPrevisao(page);
   await page.getByLabel('Reduz').check();
@@ -66,9 +68,7 @@ test('C3: prévia com "reduz" mostra sinal de menos tipográfico (U+2212)', asyn
 });
 
 test('C3: prévia não aparece quando efeito é "nenhum" e some ao voltar para nenhum', async ({ page }) => {
-  await page.route('**/previsao/base', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BASE_MOCK) }),
-  );
+  await rotearBase(page);
 
   await irParaPrevisao(page);
   await expect(page.getByText('Prévia do evento')).toBeHidden();
@@ -83,9 +83,7 @@ test('C3: prévia não aparece quando efeito é "nenhum" e some ao voltar para n
 });
 
 test('C3: campo percentual fica desabilitado quando efeito é "nenhum"', async ({ page }) => {
-  await page.route('**/previsao/base', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BASE_MOCK) }),
-  );
+  await rotearBase(page);
 
   await irParaPrevisao(page);
   await expect(page.getByLabel('Percentual')).toBeDisabled();
@@ -98,9 +96,7 @@ test('C3: campo percentual fica desabilitado quando efeito é "nenhum"', async (
 });
 
 test('C3: prévia fica oculta quando há itens mas nenhum percentual ainda', async ({ page }) => {
-  await page.route('**/previsao/base', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BASE_MOCK) }),
-  );
+  await rotearBase(page);
 
   await irParaPrevisao(page);
   await page.getByLabel('Aumenta').check();
@@ -110,9 +106,7 @@ test('C3: prévia fica oculta quando há itens mas nenhum percentual ainda', asy
 
 test('C3: sem dados de vendas mostra aviso na prévia em vez de números', async ({ page }) => {
   const semVendas = { ...BASE_MOCK, itens: [], totais: { base: 0 } };
-  await page.route('**/previsao/base', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(semVendas) }),
-  );
+  await rotearBase(page, semVendas);
 
   await irParaPrevisao(page);
   await page.getByLabel('Aumenta').check();
@@ -129,4 +123,33 @@ test('C3: erro ao carregar a base mostra mensagem e botão de tentar de novo', a
   await page.getByLabel('Percentual').fill('10');
 
   await expect(page.getByText('Não foi possível conectar ao servidor')).toBeVisible();
+});
+
+test('C3: erro da base aparece mesmo com efeito nenhum e prévia inativa', async ({ page }) => {
+  await page.route('**/previsao/base', (route) => route.abort());
+
+  await irParaPrevisao(page);
+  // efeito=nenhum, sem preencher percentual — erro deve aparecer sem ativar a prévia
+  await expect(page.getByText('Não foi possível conectar ao servidor')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible();
+});
+
+test('C3: percentual decimal (10.5) exibe erro inline e desabilita envio', async ({ page }) => {
+  await rotearBase(page);
+  await irParaPrevisao(page);
+  await page.getByLabel('Aumenta').check();
+  await page.getByLabel('Percentual').fill('10.5');
+
+  await expect(page.getByText('Informe um número inteiro entre 1 e 200.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Gerar Previsão/ })).toBeDisabled();
+});
+
+test('C3: percentual acima do limite (201 para "aumenta") exibe erro inline e desabilita envio', async ({ page }) => {
+  await rotearBase(page);
+  await irParaPrevisao(page);
+  await page.getByLabel('Aumenta').check();
+  await page.getByLabel('Percentual').fill('201');
+
+  await expect(page.getByText('Informe um número inteiro entre 1 e 200.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Gerar Previsão/ })).toBeDisabled();
 });
